@@ -102,8 +102,9 @@ class IEMClient:
         self.session.headers["User-Agent"] = USER_AGENT
         self._last = 0.0
 
-    def mos_csv(self, model: str, sts: datetime, ets: datetime, retries: int = 6) -> str:
-        params = {"station": STATION, "model": model, "sts": sts.strftime("%Y-%m-%dT%H:%MZ"),
+    def mos_csv(self, model: str, sts: datetime, ets: datetime, retries: int = 6,
+                station: str = STATION) -> str:
+        params = {"station": station, "model": model, "sts": sts.strftime("%Y-%m-%dT%H:%MZ"),
                   "ets": ets.strftime("%Y-%m-%dT%H:%MZ"), "format": "csv"}
         delay = 30.0
         for attempt in range(retries + 1):

@@ -85,3 +85,13 @@ pytest
 - Secrets and settings go in `.env` (gitignored), loaded with `python-dotenv`.
 - Runtime data and logs go in `data/` / `logs/` (gitignored).
 - Tests must not hit live APIs. Use recorded or fixture responses.
+
+## Live logger
+
+`python -m kalshi_weather.live_logger` takes one read-only snapshot: the full
+order book of every open KXHIGHNY / KXHIGHCHI / KXHIGHDEN market, plus the
+latest NBM run from IEM for each station named in the rules (KNYC, KMDW,
+KDEN). It saves the snapshot to `data/live/YYYY-MM-DD/*.json.gz` and adds a
+line to `data/live/runs.csv`. The Windows task `KalshiWeatherLiveLogger` runs
+it every 15 minutes (`scripts/install_live_logger_task.ps1`). The laptop can
+sleep, so check `runs.csv` for gaps before you analyze the data.
