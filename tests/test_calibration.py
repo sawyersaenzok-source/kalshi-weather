@@ -50,3 +50,9 @@ def test_calibration_table_and_wilson():
     assert t["90-100c"]["win_rate"] == 1.0
     lo, hi = c.wilson(1, 2)
     assert 0 < lo < 0.5 < hi < 1
+
+
+def test_snapshot_time_zone_is_a_parameter():
+    from zoneinfo import ZoneInfo
+    chi = ZoneInfo("America/Chicago")
+    assert c.snapshot_utc(date(2026, 1, 15), -1, 11, chi) == datetime(2026, 1, 14, 17, tzinfo=timezone.utc)

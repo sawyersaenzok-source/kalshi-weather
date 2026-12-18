@@ -53,3 +53,16 @@ def test_summary_worst_day_and_roc():
           {"market_date": "d2", "result": "yes", "no_price": "0.97", "fee_cent": "0.01", "pnl_cent": "-0.98"}]
     s = b.summarize(ts, "cent")
     assert s["pnl"] == Decimal("-0.96") and s["worst_day"] == "d2" and s["capital"] == Decimal("1.96")
+
+
+def test_city_rank_and_holds_up():
+    from kalshi_weather.city_compare import holds_up, rank
+    rows = [{"series": s, "u10_gap_pp": g, "median_spread_c": sp, "median_daily_volume": v, "no_roc_pct": roc}
+            for s, g, sp, v, roc in [("A", -2.0, 1.0, 1000, 1.0), ("B", 0.5, 3.0, 100, -1.0)]]
+    assert [r["series"] for r in rank(rows)] == ["A", "B"]
+    train = {"median_spread_c": 1.0, "median_daily_volume": 1000}
+    good = {"u10_gap_pp": -1.0, "no_pnl": 0.5, "median_spread_c": 2.0, "median_daily_volume": 500}
+    assert holds_up(train, good) == (True, [])
+    bad = {**good, "no_pnl": -0.1, "median_spread_c": 2.5}
+    ok, why = holds_up(train, bad)
+    assert not ok and len(why) == 2

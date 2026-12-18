@@ -49,9 +49,9 @@ def period(market_date: date) -> str:
     return "TWC" if market_date >= TWC_START else "NWS"
 
 
-def snapshot_utc(market_date: date, day_offset: int, hour: int) -> datetime:
+def snapshot_utc(market_date: date, day_offset: int, hour: int, tz: ZoneInfo = NY) -> datetime:
     d = market_date + timedelta(days=day_offset)
-    return datetime(d.year, d.month, d.day, hour, tzinfo=NY).astimezone(timezone.utc)
+    return datetime(d.year, d.month, d.day, hour, tzinfo=tz).astimezone(timezone.utc)
 
 
 def bucket(price: Decimal) -> int:
@@ -88,13 +88,13 @@ def price_at(candles: list[tuple[int, str]], at: datetime) -> tuple[int, str] | 
     return best
 
 
-def take_snapshots(markets: list[dict], candles_by_ticker: dict[str, list[tuple[int, str]]]):
+def take_snapshots(markets: list[dict], candles_by_ticker: dict[str, list[tuple[int, str]]], tz: ZoneInfo = NY):
     """Yield one snapshot row per market and snapshot, with a status."""
     for m in markets:
         md = date.fromisoformat(m["market_date"])
         opened, closed = _ts(m["open_time"]), _ts(m["close_time"])
         for label, off, hour in SNAPSHOTS:
-            at = snapshot_utc(md, off, hour)
+            at = snapshot_utc(md, off, hour, tz)
             row = {"ticker": m["ticker"], "market_date": m["market_date"], "period": period(md),
                    "snapshot": label, "snapshot_utc": at.strftime("%Y-%m-%dT%H:%M:%SZ"),
                    "candle_end_utc": "", "yes_ask": "", "result": m["result"]}

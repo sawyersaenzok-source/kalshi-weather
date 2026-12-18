@@ -32,7 +32,9 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 
-from kalshi_weather.calibration import MAX_STALENESS, SNAPSHOTS, period, snapshot_utc
+from zoneinfo import ZoneInfo
+
+from kalshi_weather.calibration import MAX_STALENESS, NY, SNAPSHOTS, period, snapshot_utc
 
 YES_ASK_MAX = Decimal("0.10")
 TAKER_RATE = Decimal("0.07")
@@ -93,7 +95,7 @@ def _f(s: str) -> float:
     return float(s) if s not in ("", None) else 0.0
 
 
-def build_trades(markets: list[dict], candles: dict[str, list[dict]], cli: dict[str, dict]):
+def build_trades(markets: list[dict], candles: dict[str, list[dict]], cli: dict[str, dict], tz: ZoneInfo = NY):
     """Return (trades, skipped counts by (snapshot, reason))."""
     trades, skipped = [], defaultdict(int)
     for m in markets:
@@ -102,7 +104,7 @@ def build_trades(markets: list[dict], candles: dict[str, list[dict]], cli: dict[
         closed = datetime.fromisoformat(m["close_time"].replace("Z", "+00:00"))
         cs = candles.get(m["ticker"], [])
         for label, off, hour in SNAPSHOTS:
-            at = snapshot_utc(md, off, hour)
+            at = snapshot_utc(md, off, hour, tz)
             if not (opened < at < closed):
                 continue
             c = candle_at(cs, at)
