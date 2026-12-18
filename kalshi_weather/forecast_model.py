@@ -223,7 +223,7 @@ def build(days, candles, fc, highs):
                     "logloss_model": logloss(p_mod, win), "logloss_market": logloss(p_mkt, win),
                     "probs_model": " ".join(f"{x:.4f}" for x in p_mod),
                     "probs_market": " ".join(f"{x:.4f}" for x in p_mkt),
-                    "_p_model": p_mod,
+                    "_p_model": p_mod, "_p_market": p_mkt, "_win": win,
                 })
                 quotes_by[(d, label)] = quotes
     return rows, errs, feats, quotes_by

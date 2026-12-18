@@ -25,6 +25,11 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 from the CSVs in
   at every snapshot and in both settlement periods. Every bootstrap
   interval excludes zero. The gap is widest at 08:00 on the day. By the
   rule set in advance, we didn't run a trading backtest.
+- **The forecasts add nothing on top of the price.** A walk-forward blend
+  of market and model learns to give the market a weight of 0.93 to 1.00.
+  It doesn't beat the market alone. Even the best weight chosen in
+  hindsight gains at most 0.0001 in log loss. Edge-of-day-high days show
+  no clear exception.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -217,15 +222,78 @@ minus market, with a day bootstrap 95% CI):
   overnight observations and fresher, higher-resolution models (HRRR, NBM
   hourly and others) that this archive doesn't include.
 
+## 6. Does the forecast add information to the market? NYC (`forecast_blend.py`)
+
+**Setup:** same day-snapshots, model and market probabilities as section 5.
+
+- **Blend:** p = w × market + (1 − w) × model, where w is the weight on the
+  market.
+- **Choosing w:** for each snapshot, w is the grid value (0 to 1, steps of
+  0.01) with the lowest log loss over all earlier scored days up to D−2,
+  whose outcomes were known. At least 30 past days are required, so 935
+  day-snapshots are scored. Ties go to the market.
+- **w = 1** means the forecast adds nothing.
+- **Fixed in advance:** all of these settings.
+
+**Learned weight on the market:**
+
+| Snapshot | Median | Range | Final |
+|---|---|---|---|
+| D-1 11:00 | 0.93 | 0.55–1.00 | 0.98 |
+| D-1 18:00 | 1.00 | 0.81–1.00 | 1.00 |
+| D 08:00 | 1.00 | 1.00 on every day | 1.00 |
+
+At D 08:00 the blend *is* the market.
+
+**Blend vs market** (difference is blend minus market; negative means the
+blend is better; day bootstrap 95% CI):
+
+| Snapshot | n | Brier diff [CI] | Log loss diff [CI] |
+|---|---|---|---|
+| D-1 11:00 | 309 | +0.0022 [−0.0012, +0.0054] | +0.0067 [−0.0026, +0.0155] |
+| D-1 18:00 | 313 | +0.0008 [+0.0000, +0.0016] | +0.0025 [−0.0008, +0.0052] |
+| D 08:00 | 313 | 0 (identical) | 0 (identical) |
+| **All** | 935 | **+0.0010 [−0.0003, +0.0022]** | **+0.0031 [−0.0009, +0.0066]** |
+
+The blend is slightly *worse* than the market (the point estimates are
+positive), because the weight it learns from the past doesn't carry over.
+By settlement period, it's also slightly worse in both: NWS +0.0040 and
+TWC +0.0016 in log loss, CIs including zero.
+
+**Best weight in hindsight** (look-ahead, an upper bound only): the single
+best w for all scored days is 0.98 at D-1 11:00, which gains 0.0001 in log
+loss. At D-1 18:00 and D 08:00 it's 1.00 (no gain). Even with perfect
+hindsight, these forecasts carry almost nothing the price doesn't already
+have.
+
+**Edge-of-day-high days** (NWS CLI high before 03:00 or from 21:00 local
+standard time; 28 of the scored days). This split uses the day's outcome,
+so it's a diagnostic, not something you could trade on:
+
+| Group | n | Brier diff [CI] | Log loss diff [CI] |
+|---|---|---|---|
+| Edge days, D-1 11:00 | 28 | −0.0076 [−0.0260, +0.0089] | −0.0261 [−0.0924, +0.0269] |
+| Edge days, all snapshots | 84 | −0.0025 [−0.0106, +0.0048] | −0.0108 [−0.0433, +0.0136] |
+| Other days, all snapshots | 851 | +0.0014 [+0.0002, +0.0025] | +0.0044 [+0.0016, +0.0073] |
+
+- **Edge days:** the blend's point estimate is slightly better, but 28
+  days is far too few to tell; every interval includes zero.
+- **The model alone is worse on edge days:** compared with the market, its
+  Brier is +0.163 worse there (CI +0.036 to +0.294) and +0.100 worse on
+  other days. So these forecasts don't see highs set near midnight any
+  better than the market does.
+- **Other days:** the blend is slightly but measurably worse than the
+  market.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
    under-10c brackets? This decides whether the 10-to-25-contract fee
    saving is real. The live order-book logger will answer it.
 2. **Forecasts:** NBM/GFS MOS text forecasts lose to the market (section
-   5). Could beating it be possible with faster or richer inputs: hourly
-   NBM, HRRR, live observations on the day? Or could a forecast add
-   information on top of the price, for example on edge-of-day highs?
+   5), and add nothing on top of it (section 6). Any forecast edge would
+   need inputs the market might be slow to use: hourly NBM, HRRR, or live
+   observations on the day, especially for highs set near midnight.
    Untested.
 3. **Fee status:** which fee rounding applies to this account?
 
@@ -239,6 +307,7 @@ python -m kalshi_weather.backtest_no --markets $M --candles $C --cli data/knyc_c
 python -m kalshi_weather.no_robustness --markets $M
 python -m kalshi_weather.city_compare
 python -m kalshi_weather.forecast_model --markets $M --candles $C --forecasts data/knyc_mos_20251217_20261216.csv --cli data/knyc_cli_2025_2026.json
+python -m kalshi_weather.forecast_blend --markets $M --candles $C --forecasts data/knyc_mos_20251217_20261216.csv --cli data/knyc_cli_2025_2026.json
 ```
 
 The input CSVs come from `history.py`, `forecasts.py` and
