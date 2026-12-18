@@ -257,7 +257,11 @@ def write_csv(path: Path, columns: list[str], rows) -> int:
     return n
 
 
-def run(days: int, out_dir: Path, series: str = SERIES, client: KalshiClient | None = None) -> dict:
+def run(days: int, out_dir: Path, series: str = SERIES, client: KalshiClient | None = None,
+        row_fn=None, columns: list[str] | None = None) -> dict:
+    """Download one series. row_fn/columns override the weather market row (e.g. gas_history)."""
+    row_fn = row_fn or market_row
+    columns = columns or MARKET_COLUMNS
     client = client or KalshiClient()
     now = datetime.now(timezone.utc)
     since = now - timedelta(days=days)
@@ -266,12 +270,12 @@ def run(days: int, out_dir: Path, series: str = SERIES, client: KalshiClient | N
 
     markets = fetch_settled_markets(client, series, since)
     log.info("%d settled %s markets since %s", len(markets), series, since.date())
-    market_rows = [market_row(m, ep) for m, ep in markets]
+    market_rows = [row_fn(m, ep) for m, ep in markets]
 
     suffix = f"{series.lower()}_{since:%Y%m%d}_{now:%Y%m%d}"
     markets_csv = out_dir / f"{suffix}_markets.csv"
     candles_csv = out_dir / f"{suffix}_candles_1h.csv"
-    write_csv(markets_csv, MARKET_COLUMNS, market_rows)
+    write_csv(markets_csv, columns, market_rows)
 
     def candle_rows():
         for i, (m, ep) in enumerate(markets, 1):
@@ -286,7 +290,8 @@ def run(days: int, out_dir: Path, series: str = SERIES, client: KalshiClient | N
     n_candles = write_csv(candles_csv, CANDLE_COLUMNS, candle_rows())
     return {"markets_csv": markets_csv, "candles_csv": candles_csv,
             "n_markets": len(market_rows), "n_candles": n_candles,
-            "changes": source_changes(market_rows), "rows": market_rows}
+            "changes": source_changes(market_rows) if "station" in columns else [],
+            "rows": market_rows}
 
 
 def main(argv=None) -> int:

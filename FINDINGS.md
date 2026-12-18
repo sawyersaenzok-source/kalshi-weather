@@ -30,6 +30,11 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 from the CSVs in
   It doesn't beat the market alone. Even the best weight chosen in
   hindsight gains at most 0.0001 in log loss. Edge-of-day-high days show
   no clear exception.
+- **AAA gas (new, section 7): no edge shown yet.** YES asks are too high at
+  every price, but much of that is wide spreads in the early months. Two
+  leads, daily markets late in the evening and weekly markets on Thursdays,
+  need testing on new data. AAA follows wholesale prices over about two
+  weeks, but its own previous daily change predicts it better.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -285,6 +290,127 @@ so it's a diagnostic, not something you could trade on:
 - **Other days:** the blend is slightly but measurably worse than the
   market.
 
+## 7. AAA gas prices: data, calibration, wholesale lags (`gas_history.py`, `eia.py`, `gas_calibration.py`, `gas_wholesale.py`)
+
+No model and no trading backtest yet.
+
+### Data
+
+| Series | Settled markets | Dates covered | Hourly candles |
+|---|---|---|---|
+| KXAAAGASD (daily) | 4,764 | 268: 2026-03-26 to 2026-12-18, none missing | 60,304 |
+| KXAAAGASW (weekly, Mondays) | 1,138 | 52: 2025-12-22 to 2026-12-14 | 99,272 |
+| KXAAAGASM (month-end) | 363 | 12: 2025-12-31 to 2026-11-30 | 127,070 |
+
+- **The daily series has under 9 months of settled markets** in the
+  12-month window. Before 2026-03-26 we only have weekly and month-end
+  values.
+- **Contract:** every market pays YES if AAA's US regular average is
+  *strictly greater than* $X on the date in the rules. They are "above $X"
+  ladders, not brackets. Trading stops at 23:59 ET the night before, so
+  the day's AAA value isn't known while the market trades.
+- **Settled AAA values** are in `data/gas/aaa_daily.csv`: 285 dates, 284
+  with a value. No saved value contradicts the results.
+  - 2026-03-23 has no value: Kalshi recorded "Yes"/"No" instead. The
+    results put it above $3.95 and at most $3.96.
+  - 2026-07-13 has two: the daily market settled on 3.8720 and the weekly
+    on 3.8760. We keep the daily one.
+- **Wholesale prices (EIA):** EIA has **no RBOB spot price for NY Harbor
+  or the Gulf Coast**. We use its *conventional* regular gasoline spot for
+  both hubs, plus WTI. Los Angeles RBOB, the only RBOB spot series, is an
+  extra. EIA releases
+  these daily prices only once a week, on Wednesday afternoons, so the
+  newest one is 1 to 9 days old (see section 8).
+
+### Calibration
+
+**Setup:** as for weather (YES ask, 10c buckets), with snapshot times fixed
+in advance to fit each series. Contracts on one date share one outcome, so
+intervals resample whole dates. Gap = settled YES rate minus average ask, in
+points.
+
+| Ask bucket | Daily: n | Avg ask | Settled YES | Gap [95% CI] | Weekly: n | Gap [95% CI] |
+|---|---|---|---|---|---|---|
+| 0–10c | 5,296 | 2.3c | 0.5% | −1.8 [−2.1, −1.5] | 914 | −1.0 [−2.1, +0.5] |
+| 10–20c | 522 | 13.9c | 5.8% | −8.2 [−10.5, −5.5] | 130 | −6.8 [−11.2, −1.7] |
+| 20–30c | 326 | 24.0c | 11.0% | −12.9 [−16.6, −8.8] | 74 | −7.8 [−16.2, +0.8] |
+| 30–40c | 251 | 34.3c | 25.5% | −8.8 [−15.3, −1.9] | 47 | −15.2 [−26.4, −2.5] |
+| 40–50c | 221 | 44.4c | 32.6% | −11.8 [−19.3, −4.3] | 46 | −15.6 [−29.5, −1.4] |
+| 50–60c | 192 | 54.8c | 37.5% | −17.3 [−25.2, −9.2] | 47 | −26.8 [−38.0, −14.9] |
+| 60–70c | 212 | 64.6c | 46.2% | −18.4 [−26.1, −10.2] | 41 | −12.8 [−29.5, +3.4] |
+| 70–80c | 261 | 74.9c | 65.1% | −9.8 [−16.8, −3.2] | 58 | −13.8 [−29.3, +0.6] |
+| 80–90c | 436 | 85.1c | 74.5% | −10.6 [−16.6, −4.7] | 76 | −14.8 [−26.3, −4.2] |
+| 90–100c | 1,728 | 96.7c | 89.5% | −7.3 [−10.7, −4.0] | 237 | −3.1 [−8.0, +1.1] |
+
+All snapshots are pooled here. Monthly has only 12 settlement dates, too few
+to read; its numbers are in the CSV.
+
+**Asks are too high at every price, but much of that is the spread.** Early
+daily books were very wide. Before 2026-08-08 the average spread at D-1 10:00
+was 28c (median 9c); since then it's 3c (median 1c).
+
+**Quote check** (added after seeing the table above, so exploratory): only
+quotes with a midpoint of 10–90c and a spread of 5c or less. A settled rate
+below the *bid* is what a NO buyer would need, before fees.
+
+| Series, snapshot | n | Dates | Avg bid / ask | Settled YES | YES − bid [95% CI] |
+|---|---|---|---|---|---|
+| Daily D-1 10:00 | 426 | 188 | 48.8 / 51.2 | 46.2% | −2.5 [−7.7, +2.6] |
+| Daily D-1 16:00 | 502 | 222 | 48.9 / 51.2 | 48.6% | −0.3 [−4.8, +4.2] |
+| Daily D-1 22:00 | 372 | 212 | 47.4 / 49.9 | 42.5% | −5.0 [−9.4, −0.6] |
+| Weekly D-6 12:00 | 170 | 43 | 46.1 / 48.3 | 38.2% | −7.9 [−17.4, +2.0] |
+| Weekly D-4 12:00 | 125 | 43 | 47.3 / 49.5 | 32.8% | −14.5 [−24.4, −4.0] |
+| Weekly D-1 12:00 | 65 | 35 | 41.7 / 44.4 | 43.1% | +1.4 [−8.7, +11.0] |
+
+- **Daily, 10:00 and 16:00:** tight quotes are consistent with fair prices.
+- **Lead 1, daily at 22:00:** prices look too timid at the ends. With a
+  midpoint of 10–30c, YES won 7.2% against a 14.9c bid (−7.6
+  [−11.2, −3.9]), and the gap appears both before 2026-08-08 (−7.1) and
+  after (−8.6). The overall tight-quote gap is not stable: −8.0 before,
+  −0.8 after.
+- **Lead 2, weekly on Thursdays (D-4):** YES won far less often than the
+  bid, in both halves (−16.2 and −11.2; the second interval includes zero).
+  That's only 43 weeks, and AAA fell on 169 of 267 days in this sample, which by
+  itself makes "above $X" contracts lose.
+- **Neither lead is an established edge.** We picked them out of dozens of
+  cells after seeing the results, and fees and depth aren't included.
+
+### AAA's daily change vs earlier wholesale changes
+
+**Setup:** 267 AAA daily changes, 2026-03-27 to 2026-12-18. AAA's change on
+day D is compared with the wholesale move over the k days ending on D-1
+(weekends carry Friday's price). WTI is converted to $/gal. Intervals are
+from a 14-day block bootstrap.
+
+Correlation with AAA's daily change:
+
+| Wholesale move over the previous | NY Harbor | Gulf Coast | WTI | LA RBOB |
+|---|---|---|---|---|
+| 1 day | +0.11 [−0.02, +0.21] | +0.13 | +0.13 | +0.07 |
+| 2 days | +0.28 [+0.11, +0.41] | +0.30 | +0.29 | +0.22 |
+| 3 days | +0.39 [+0.22, +0.52] | +0.40 | +0.38 | +0.31 |
+| 5 days | +0.48 [+0.32, +0.59] | +0.49 | +0.45 | +0.36 |
+| 7 days | +0.57 [+0.43, +0.65] | +0.56 | +0.52 | +0.41 |
+| 10 days | +0.62 [+0.42, +0.75] | +0.59 | +0.62 | +0.46 |
+| 14 days | +0.63 [+0.47, +0.74] | +0.61 | +0.58 | +0.52 |
+
+- **AAA follows wholesale slowly.** The latest day's move says almost
+  nothing. The strongest single days are 2 and 3 days back (about +0.25 to
+  +0.29 for NY Harbor, Gulf Coast and WTI), and the effect then fades over about two weeks.
+- **Size:** with all 14 daily lags fitted together, a 1c move in NY Harbor
+  goes with about 0.63c at the pump over two weeks (Gulf Coast 0.54c, WTI
+  0.67c), at most about 0.07c to 0.08c on any one day.
+- **AAA's own momentum is the stronger signal.** Yesterday's AAA change
+  alone correlates +0.77 [+0.69, +0.82] with today's. Adjusted R²: own
+  change 0.59, NY Harbor lags 0.43, both 0.66 (0.65 with Gulf Coast or WTI).
+  So wholesale adds a little, measured in-sample.
+- **Rises may pass through faster than falls:** for a 7-day NY Harbor move,
+  0.090c per 1c when it rose and 0.030c when it fell. No interval was
+  computed, so treat it as a hint.
+- **Limits:** this is one volatile 9-month period (weekly AAA values ran from $2.80 in
+  January to $4.52 in May), and correlation with AAA isn't an edge: the
+  market can see both AAA's momentum and wholesale prices.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -296,6 +422,12 @@ so it's a diagnostic, not something you could trade on:
    observations on the day, especially for highs set near midnight.
    Untested.
 3. **Fee status:** which fee rounding applies to this account?
+4. **Gas leads (section 7):** do the 22:00 daily and Thursday weekly gaps
+   hold on markets settled after 2026-12-18, net of fees? The rules need to
+   be fixed before looking.
+5. **Gas model:** does AAA momentum plus wholesale lags beat the market
+   price out of sample? Live use would need a faster wholesale source than
+   EIA, which releases prices weekly.
 
 ## Reproducing
 
@@ -308,6 +440,12 @@ python -m kalshi_weather.no_robustness --markets $M
 python -m kalshi_weather.city_compare
 python -m kalshi_weather.forecast_model --markets $M --candles $C --forecasts data/knyc_mos_20251217_20261216.csv --cli data/knyc_cli_2025_2026.json
 python -m kalshi_weather.forecast_blend --markets $M --candles $C --forecasts data/knyc_mos_20251217_20261216.csv --cli data/knyc_cli_2025_2026.json
+
+# AAA gas (the download takes about 30 minutes; finished series are skipped)
+python -m kalshi_weather.gas_history --days 365
+python -m kalshi_weather.eia --start 2025-11-01
+python -m kalshi_weather.gas_calibration
+python -m kalshi_weather.gas_wholesale
 ```
 
 The input CSVs come from `history.py`, `forecasts.py` and
