@@ -20,6 +20,11 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 from the CSVs in
   held-back months. The cities that stayed positive there are mostly thin
   markets with 2c to 7c spreads, where a 1-contract backtest at the bid
   overstates what you could actually fill.
+- **Public forecasts don't beat the market.** A probability model built on
+  NBM and GFS MOS forecasts is less accurate than the market's own prices
+  at every snapshot and in both settlement periods. Every bootstrap
+  interval excludes zero. The gap is widest at 08:00 on the day. By the
+  rule set in advance, we didn't run a trading backtest.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -151,15 +156,77 @@ August.
 This is why the live logger starts with **NYC** (deepest market), and with
 **Chicago** and **Denver** (liquid and held up).
 
+## 5. Forecast probability model vs the market, NYC (`forecast_model.py`)
+
+**Setup:** KXHIGHNY, same 365 days and the same three snapshots.
+
+- **Forecast:** the latest NBM (NBS) run and the latest GFS MOS run that
+  were available at the snapshot time (by `available_at_utc`, so no
+  look-ahead). The forecast high is the larger of `daytime_max_f` and
+  `max_hourly_in_climate_day_f`. The main model averages the two; each one
+  alone is reported as well.
+- **Probabilities:** we treat the high as Normal(forecast + bias, sigma)
+  and work out each bracket's chance of holding it. bias and sigma are the
+  mean and SD of the model's errors at that snapshot over the previous
+  60 days. Day D only uses days up to D−2, because D−1 hasn't settled yet
+  at the day-before snapshots. At least 20 past errors are required, and
+  sigma is at least 1 °F.
+- **Market:** for each bracket, the mid between YES bid and YES ask, from
+  the hourly candle at the snapshot. The mids are scaled so each day sums
+  to 1.
+- **Scoring:** against Kalshi's `result`. Each snapshot covers 340 to 344
+  days, the same days for model and market.
+- **Fixed in advance:** all of these settings, and the rule that a trading
+  backtest runs only if the main model has both lower Brier and lower log
+  loss than the market.
+- **Missing highs:** for 27 days Kalshi left `expiration_value` blank. For
+  those, the NWS CLI high was used to train the forecast errors. It fell
+  inside Kalshi's winning bracket on all 365 days.
+
+**Forecast accuracy** (settled high minus forecast, all days): each model's
+mean absolute error is 2.1 to 2.2 °F. Averaging NBM and GFS cuts that to
+1.9 to 2.0 °F (SD about 2.5 °F). The model is reasonably well calibrated:
+its 80% intervals held the actual high 82% of the time, and its 50%
+intervals 51% to 56%.
+
+**Model vs market** (NBM+GFS average; lower is better; difference is model
+minus market, with a day bootstrap 95% CI):
+
+| Snapshot | Period | Days | Brier model | Brier market | Brier diff [CI] | Log loss model | Log loss market | Log loss diff [CI] |
+|---|---|---|---|---|---|---|---|---|
+| D-1 11:00 | NWS | 217 | 0.745 | 0.700 | +0.045 [+0.014, +0.076] | 1.507 | 1.380 | +0.127 [+0.050, +0.204] |
+| D-1 11:00 | TWC | 123 | 0.663 | 0.565 | +0.098 [+0.054, +0.142] | 1.219 | 1.025 | +0.195 [+0.094, +0.299] |
+| D-1 18:00 | NWS | 219 | 0.728 | 0.657 | +0.071 [+0.039, +0.104] | 1.455 | 1.252 | +0.202 [+0.122, +0.284] |
+| D-1 18:00 | TWC | 125 | 0.663 | 0.533 | +0.129 [+0.086, +0.173] | 1.233 | 0.960 | +0.273 [+0.179, +0.368] |
+| D 08:00 | NWS | 219 | 0.718 | 0.550 | +0.168 [+0.122, +0.217] | 1.417 | 1.024 | +0.393 [+0.293, +0.498] |
+| D 08:00 | TWC | 125 | 0.638 | 0.467 | +0.171 [+0.101, +0.244] | 1.202 | 0.808 | +0.395 [+0.237, +0.585] |
+| **All** | **All** | 1028 | **0.703** | **0.594** | **+0.109 [+0.083, +0.134]** | **1.372** | **1.114** | **+0.258 [+0.200, +0.315]** |
+
+- **The market is more accurate in every row.** That holds for the
+  average model and for NBM and GFS alone; each alone does worse than the
+  average (overall Brier +0.153 and +0.151). **Gate failed, so no trading
+  backtest.** Trading on a model that's less accurate than the price would
+  just mean paying the spread and fees to bet on worse probabilities.
+- **The model is calibrated but not sharp enough.** On average it gives
+  the most likely bracket 39% to 43%. The market gives it 42% at D-1 11:00,
+  47% at D-1 18:00 and 55% at D 08:00. With a forecast SD of about 2.4 °F
+  and brackets 2 °F wide, the model can't concentrate as much probability
+  as the market does.
+- **The gap grows toward the market day.** At D 08:00 the newest runs we
+  can use are the 06Z GFS and the 06Z/07Z NBM. By then the market has
+  overnight observations and fresher, higher-resolution models (HRRR, NBM
+  hourly and others) that this archive doesn't include.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
    under-10c brackets? This decides whether the 10-to-25-contract fee
    saving is real. The live order-book logger will answer it.
-2. **Forecasts:** can a forecast-based probability (NBM/MOS against the
-   rules' station) beat price calibration, especially on edge-of-day highs?
-   We have the NYC forecast archive (`forecasts.py`) but haven't scored a
-   forecast model yet.
+2. **Forecasts:** NBM/GFS MOS text forecasts lose to the market (section
+   5). Could beating it be possible with faster or richer inputs: hourly
+   NBM, HRRR, live observations on the day? Or could a forecast add
+   information on top of the price, for example on edge-of-day highs?
+   Untested.
 3. **Fee status:** which fee rounding applies to this account?
 
 ## Reproducing
@@ -171,6 +238,7 @@ python -m kalshi_weather.calibration --markets $M --candles $C
 python -m kalshi_weather.backtest_no --markets $M --candles $C --cli data/knyc_cli_2025_2026.json
 python -m kalshi_weather.no_robustness --markets $M
 python -m kalshi_weather.city_compare
+python -m kalshi_weather.forecast_model --markets $M --candles $C --forecasts data/knyc_mos_20251217_20261216.csv --cli data/knyc_cli_2025_2026.json
 ```
 
 The input CSVs come from `history.py`, `forecasts.py` and
