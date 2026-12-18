@@ -95,3 +95,9 @@ KDEN). It saves the snapshot to `data/live/YYYY-MM-DD/*.json.gz` and adds a
 line to `data/live/runs.csv`. The Windows task `KalshiWeatherLiveLogger` runs
 it every 15 minutes (`scripts/install_live_logger_task.ps1`). The laptop can
 sleep, so check `runs.csv` for gaps before you analyze the data.
+
+The repo is outside the folder OneDrive syncs, and `data/` is gitignored. The
+hourly task `KalshiWeatherBackup` (`scripts/install_backup_task.ps1`) copies
+`data/live` one way to `%OneDrive%\kalshi-weather-backup\data\live`. Run
+`scripts/backup_data.ps1 -All` to copy the rest of `data/` after a new
+download.
