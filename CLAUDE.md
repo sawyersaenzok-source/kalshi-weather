@@ -22,16 +22,25 @@ live-trading behind a flag, unless the user explicitly asks for it.
 4. **Log everything:** save every market snapshot, forecast, model
    probability, and paper trade with a UTC timestamp, so any run can be
    replayed and audited.
-5. **Score after settlement:** after a market settles, record the actual high,
-   then score the bot: paper profit and loss, plus forecast and probability
+5. **Score after settlement:** after a market settles, record Kalshi's settled
+   result and recorded high (`result`, `expiration_value`), then score the bot: paper profit and loss, plus forecast and probability
    accuracy (for example, Brier score and forecast error).
 
 ## Domain rules (easy to get wrong)
 
-- **Settlement source:** Kalshi settles these markets on the NWS **Daily
-  Climate Report (CLI)** for one specific station (for example, NYC is Central
-  Park, not JFK or LGA). Always forecast and score against the station named
-  in the market's rules, not just "the city".
+- **Settlement source varies by market. Read it from each market's rules;
+  don't assume NWS CLI.** Each market's `rules_primary` names both the station
+  and the data source, and both can change over time. For example, NYC
+  `KXHIGHNY` markets through 2026-08-13 settled on "Central Park, New York" per
+  the NWS Daily Climate Report. From 2026-08-14 they settle on "New York City
+  (CLINYC)" according to The Weather Company.
+  Store the source and station with every market (see
+  `kalshi_weather/history.py`: `settlement_source()`, `station()`). Forecast
+  against the station named in the rules, not just "the city".
+- **Ground truth for scoring is Kalshi's own settlement:** the market's
+  `result` (`yes`/`no`) and `expiration_value` (the recorded high). Do not
+  score against our own NWS lookup. NWS observations may be logged for
+  comparison only.
 - **Climate day:** the reported high covers local *standard* time, midnight to
   midnight. During daylight saving time, that day runs 1:00 AM to 1:00 AM local
   clock time. Keep this in mind when matching forecasts and observations to a
@@ -42,6 +51,12 @@ live-trading behind a flag, unless the user explicitly asks for it.
   descriptive `User-Agent` header identifying the app. Forecasts are looked up
   through `/points/{lat},{lon}`, which gives the gridpoint forecast URLs.
   Respect rate limits and cache the points lookups.
+- **Kalshi historical cutoff:** markets settled before `GET /historical/cutoff`
+  → `market_settled_ts` are served only by `/historical/markets` and
+  `/historical/markets/{ticker}/candlesticks`. Historical candle fields drop
+  the `_dollars` and `_fp` suffixes (for example, `close` instead of
+  `close_dollars`). The cutoff moves forward, so query both endpoint sets and
+  deduplicate by ticker.
 - **Kalshi API:** reading market data doesn't need authentication. Any
   credentials go in `.env` and are never committed or logged.
 
