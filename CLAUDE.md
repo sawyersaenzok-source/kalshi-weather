@@ -26,6 +26,13 @@ live-trading behind a flag, unless the user explicitly asks for it.
    result and recorded high (`result`, `expiration_value`), then score the bot: paper profit and loss, plus forecast and probability
    accuracy (for example, Brier score and forecast error).
 
+## Findings so far
+
+`FINDINGS.md` has what we've tested and the results: calibration, the NO
+backtest, robustness checks, and the 24-city comparison. Read it before you
+propose a new strategy or analysis, and update it whenever a new analysis
+produces results.
+
 ## Domain rules (easy to get wrong)
 
 - **Settlement source varies by market. Read it from each market's rules;
