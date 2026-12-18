@@ -15,7 +15,7 @@ Without one, EIA's shared DEMO_KEY is used, which is heavily rate-limited but
 enough for these few requests. The key is never logged.
 
 Values are trading-day closes, but EIA releases them once a week, on Wednesday
-afternoon (see published_through), so the newest one is 1 to 9 days old.
+afternoon (see published_through), so the newest one is 1 to 10 days old.
 
     python -m kalshi_weather.eia --start 2025-11-01
 """

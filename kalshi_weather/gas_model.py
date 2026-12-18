@@ -9,7 +9,7 @@ Information at a snapshot (gas_calibration.SNAPSHOTS for KXAAAGASD: 10:00,
   * AAA prints up to D-1. The D-1 print counts only once Kalshi had settled a
     market on it (settlement_ts); otherwise that snapshot is skipped.
   * EIA spot prices up to the date EIA had published by then (eia.published_through:
-    weekly releases, so the newest price is 1 to 9 days old).
+    weekly releases, so the newest price is 1 to 10 days old).
 
 Forecast: AAA(D) = AAA(D-1) + change; change is OLS without intercept on
   da1, da2 = AAA's changes on D-1 and D-2 (momentum)

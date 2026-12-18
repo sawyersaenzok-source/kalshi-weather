@@ -30,10 +30,14 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 from the CSVs in
   It doesn't beat the market alone. Even the best weight chosen in
   hindsight gains at most 0.0001 in log loss. Edge-of-day-high days show
   no clear exception.
-- **AAA gas (new, section 7): no edge shown yet.** YES asks are too high at
+- **AAA gas: our model loses to the market (section 8).** A walk-forward
+  model on AAA momentum and published wholesale prices is less accurate than
+  the daily markets' own prices at every snapshot, so no trading backtest.
+- **AAA gas calibration (section 7): no edge shown yet.** YES asks are too high at
   every price, but much of that is wide spreads in the early months. Two
   leads, daily markets late in the evening and weekly markets on Thursdays,
-  need testing on new data. AAA follows wholesale prices over about two
+  are in a locked forward test on markets settling from 2026-12-19 (section
+  9). AAA follows wholesale prices over about two
   weeks, but its own previous daily change predicts it better.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
@@ -320,7 +324,7 @@ No model and no trading backtest yet.
   both hubs, plus WTI. Los Angeles RBOB, the only RBOB spot series, is an
   extra. EIA releases
   these daily prices only once a week, on Wednesday afternoons, so the
-  newest one is 1 to 9 days old (see section 8).
+  newest one is 1 to 10 days old (see section 8).
 
 ### Calibration
 
@@ -411,6 +415,76 @@ Correlation with AAA's daily change:
   January to $4.52 in May), and correlation with AAA isn't an edge: the
   market can see both AAA's momentum and wholesale prices.
 
+## 8. Walk-forward model vs the market, AAA daily markets (`gas_model.py`)
+
+**Setup:** KXAAAGASD, the same three snapshots as section 7. The model
+settings and the gate were committed before the first run.
+
+- **Information used:** AAA prints up to D-1, counted only once Kalshi had
+  settled a market on them, and EIA prices published by the snapshot.
+- **When EIA publishes:** archived copies of EIA's price page show weekly
+  releases, on Wednesdays (Thursdays in some holiday weeks), between about noon and
+  14:30 ET. We count them from 16:00 ET. After 2026-10-21 the same schedule is
+  assumed. The newest price was 1 to 10 days old at the snapshots, 4.7 on average. Archived
+  prices match today's data except for one Gulf Coast day (07-20, revised
+  from 3.359 to 3.40).
+- **Forecast:** AAA's next change, from its last two daily changes plus the
+  published part of the NY Harbor / Gulf Coast move over the previous 7 days
+  and the 7 before that. Refitted each day on earlier days only.
+- **Probability:** the spread of the model's own last 60 out-of-sample
+  errors around its forecast.
+- **Market:** the bid/ask midpoint. The main set is contracts with a spread
+  of 10c or less.
+- **Scored:** 2026-05-18 to 2026-12-18, 215 dates. Brier and log loss are
+  per contract, averaged within each date. Intervals resample whole dates.
+  At 10:00, 18 dates are skipped because D-1's value wasn't settled yet.
+
+**Model vs market** (main set; lower is better; difference is model minus
+market):
+
+| Snapshot | Contracts | Brier model | Brier market | Diff [95% CI] | Log loss model | Log loss market | Diff [95% CI] |
+|---|---|---|---|---|---|---|---|
+| D-1 10:00 | 3,075 | 0.065 | 0.037 | +0.027 [+0.021, +0.034] | 0.225 | 0.130 | +0.095 [+0.075, +0.117] |
+| D-1 16:00 | 3,294 | 0.083 | 0.029 | +0.055 [+0.047, +0.063] | 0.280 | 0.101 | +0.179 [+0.155, +0.206] |
+| D-1 22:00 | 3,544 | 0.077 | 0.019 | +0.058 [+0.051, +0.066] | 0.262 | 0.069 | +0.192 [+0.167, +0.224] |
+| **All** | 9,913 | **0.076** | **0.028** | **+0.048 [+0.041, +0.055]** | **0.257** | **0.099** | **+0.158 [+0.136, +0.182]** |
+
+- **Gate failed, so no trading backtest.** The market is more accurate at
+  every snapshot, and no interval comes near zero. Including wide-spread
+  quotes gives the same answer (Brier +0.047, log loss +0.157).
+- **Wholesale prices added nothing at EIA's publishing speed.** Momentum
+  alone scores the same or slightly better (Brier 0.074 vs 0.076). The small
+  in-sample gain in section 7 used prices that weren't public yet.
+- **The model does have skill, just not enough.** Its average miss is 0.86c
+  to 0.88c, against about 1.5c for assuming no change.
+- **The market learns during the day** (checked after the result). The
+  midpoint-implied forecast misses by 0.58c at 10:00, 0.32c at 16:00 and
+  0.23c at 22:00. The model stays at about 0.87c because it gets almost no
+  new information. Traders seem to have a fresher view of pump or wholesale
+  prices than these inputs; we don't know what it is.
+
+## 9. Locked forward test of the two gas leads (`gas_leads.py`)
+
+**Rules locked 2026-12-18.** Only markets with a settlement date from
+2026-12-19 on count.
+
+| | Lead 1: daily, 22:00 ET the night before | Lead 2: weekly, Thursday 12:00 ET |
+|---|---|---|
+| Contracts | midpoint from 10c up to 30c, with a bid | midpoint from 10c up to 90c, with a bid, spread 5c or less |
+| Paper trade | 1 NO at 1 − bid, held to settlement | same |
+| Scored after | 90 settlement dates with a trade | 26 settlement dates with a trade |
+
+- **Pass:** mean P&L per contract, net of the $0.0001-rounded fee, has a
+  97.5% interval above zero (97.5% because there are two leads). Otherwise
+  the lead fails.
+- **One look only:** the script shows nothing but a date count until the
+  target is reached, and later dates don't change the verdict.
+- **Timing:** lead 1 can't finish before mid-March 2027, or lead 2 before mid-June
+  2027. Kalshi keeps the price history, so nothing has to run in
+  the meantime.
+- **Expectation:** section 8 doesn't rule the leads out, but it shows that
+  the 22:00 daily price is very accurate overall.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -422,12 +496,10 @@ Correlation with AAA's daily change:
    observations on the day, especially for highs set near midnight.
    Untested.
 3. **Fee status:** which fee rounding applies to this account?
-4. **Gas leads (section 7):** do the 22:00 daily and Thursday weekly gaps
-   hold on markets settled after 2026-12-18, net of fees? The rules need to
-   be fixed before looking.
-5. **Gas model:** does AAA momentum plus wholesale lags beat the market
-   price out of sample? Live use would need a faster wholesale source than
-   EIA, which releases prices weekly.
+4. **Gas leads:** do they survive the locked forward test (section 9)?
+5. **Gas information:** what tells the daily market AAA's next value during
+   the day before? A model would need that, or something equally fresh, to
+   compete.
 
 ## Reproducing
 
@@ -446,6 +518,10 @@ python -m kalshi_weather.gas_history --days 365
 python -m kalshi_weather.eia --start 2025-11-01
 python -m kalshi_weather.gas_calibration
 python -m kalshi_weather.gas_wholesale
+python -m kalshi_weather.gas_model
+
+# Locked forward test: downloads newly settled markets, then reports
+python -m kalshi_weather.gas_leads --download
 ```
 
 The input CSVs come from `history.py`, `forecasts.py` and
