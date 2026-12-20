@@ -3,7 +3,7 @@
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
 NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
-10 to 12: 2026-12-19) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+10 to 12: 2026-12-19; section 13: 2026-12-20) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -46,6 +46,12 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
   (section 12).** Of the three scouting picks, OpenRouter and ERCOT are still untested.
 - **Zillow's numbers get out early (section 11).** Metro values were in a press
   release 9 days before the data files. The next one is expected January 6.
+- **GPU compute (Ornn index, section 13): nothing to trade right now.** Kalshi pulled
+  these markets in August. The last regular one settled 2026-10-09, and the long-dated
+  ones were closed on 2026-12-07 with no value. A relaunch waits on the CFTC. Mid-range
+  prices were too low while the index rallied in 2026. Three weeks out, the market
+  priced against recent moves that then continued, but that rests on 15 weeks of one
+  rally. Ornn's terms forbid collecting its index automatically.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -753,6 +759,159 @@ sees today's version. The daily market has only 11 weeks of history.
 market lacks, such as live flight cancellations or airline schedules, and
 traders may already use those.
 
+## 13. GPU compute rental markets, Ornn index (`gpu_history.py`, `gpu_analysis.py`)
+
+Run 2026-12-20. Market data and Kalshi settlements only: no model and no trading backtest.
+
+### Status: closed
+
+**No GPU market is open or scheduled** in any of the 49 Ornn-settled series (DDR5 memory
+and token prices included). 41 markets are closed but unsettled (40 KXA100MON, 1 KXH200W).
+Press reports say Kalshi removed the compute markets in August under CFTC scrutiny and
+plans a staged return once the CFTC decides, expected early 2027. On 2026-12-07 every
+long-dated market (MS months to 2027, the yearly MAX) closed with result `scalar` and no
+`expiration_value`: 611 markets. Ornn also settles Polymarket's GPU contracts and ICE's
+planned futures.
+
+### Series and data
+
+Five chips (A100 SXM4, H100 SXM, H200, B200, RTX 5090). Settled markets from 2026-03-01:
+
+| Kind | Series | Contract (from `rules_primary`) | Settled | Median daily volume | Median spread |
+|---|---|---|---|---|---|
+| W, weekly | KX…W | one strike, "Price to Beat" = the last settled value; Friday 21:00 UTC | 2026-03-27 to 09-04, 23–24 weeks per chip | 26–136 | 9–17c |
+| WS, weekly | KX…WS | "above $X" ladder, value at 4 PM ET Friday, listed about 6 weeks ahead | 2026-06-19 to 10-09, 15–17 weeks | 3,300–6,500 | 1c |
+| MON, month-end | KX…MON | ladder, value on the month's last day | Mar to Aug, 5–6 months | 41–1,044 | 4–23c |
+| MS, monthly average | KX…MS | ladder on the **mean of hourly values** over the month | Jun/Jul to Nov; later months closed `scalar` | 56–813 | 1–2c |
+| Q, MAX | KX…Q, KX…MAX | "above $X **by** date". This is one-touch: YES settles early on the day the index first reaches the strike | Q: 2026-06-30. MAX: 2026-12-31, closed early | 0–6,000 | 1–86c |
+
+Plus series with no markets yet: B100MS, RTX PRO 6000 W/MON, and four test series. Data:
+`data/gpu/`: 36 series requested, 30 with markets, 2,978 markets, hourly candles. 40 markets
+have no candles.
+
+- **Index names differ between generations** ("H100 SXM compute per hour" in W/MON/Q/MAX,
+  "NVIDIA H100 compute per hour" in WS/MS). On the 36 Fridays where W and WS both settled,
+  the values agree to half a cent, so we treat them as one index.
+- **Rules quirks:** one KXA100MON event says "value of h compute per hour" (a typo).
+  Strikes like 0.283 appear as "$0.28" in the subtitle, so `floor_strike` is the strike to
+  use. MAX/Q YES markets each record the value on the day they were hit, not one shared
+  value.
+
+### Is Ornn's history free?
+
+**Partly, but we can't use it.** Ornn's free API (no key) returns daily values for the
+trailing 3 months. Full history and hourly values (which the MS contracts average) need a
+paid plan: Traders $750/month (hourly) or Financiers $1,250/month (daily only). Its
+[Terms of Use](https://data.ornn.com/terms) (§3(6), §6A) forbid automated or scheduled
+calls, storing responses as a time series, and using the data to "evaluate or ground any
+machine learning or artificial intelligence system". So we never call it, and the index
+history here comes from **Kalshi's `expiration_value`**: weekly Friday values from
+2026-03-27 to 10-09 (28–29 per chip) and month-ends. Ornn's methodology: a volume-weighted,
+winsorized mean of executed on-demand rental prices over each hour, from undisclosed
+providers. Ornn generally doesn't revise past values. A100's Friday value went from 0.96 to
+0.92, H100 1.76 to 2.79, H200 2.58 to 5.70, B200 4.77 to 7.46, RTX 5090 0.49 to 0.61.
+
+### Calibration
+
+`scout_calibration.analyse` unchanged (early = halfway through the event, late = 3/4,
+final = 1 h before the end; tradable = midpoint 10–90c and spread ≤ 10c; intervals
+resample settlement dates). `scalar` markets dropped.
+
+| Group | Tradable quotes | Dates | Avg ask | Settled YES | Gap vs ask [95% CI] | Gap vs bid |
+|---|---|---|---|---|---|---|
+| Weekly (W+WS), all snapshots | 470 | 27 | 50.3c | 60.4% | +10.1 [+3.6, +15.5] | +13.8 [+7.1, +19.6] |
+| Weekly, early | 277 | 25 | 49.9c | 61.0% | +11.1 [+4.8, +16.6] | +14.9 |
+| Weekly, final | 26 | 9 | 48.9c | 38.5% | −10.4 [−20.7, +3.8] | −4.1 |
+| Month-end (MON) | 238 | 4 | 56.6c | 76.5% | +19.9 [+4.1, +43.2] | +25.6 |
+| Monthly average (MS) | 97 | 6 | 52.0c | 63.9% | +11.9 [+6.6, +14.9] | +16.2 |
+| By (Q, MAX) | 20 | 1 | 55.2c | 85.0% | one date only | |
+
+- **Mid-range YES won more often than the ask implied, in every group.** Weekly quotes are
+  the only ones on enough dates to read (27), and the gap is about +10 points.
+- **This is the 2026 rally, not an established edge.** Every contract is "above $X", and the
+  index rose in four of five chips over the window. That makes "above" win, like AAA's fall
+  made gas contracts lose (section 7). Ornn's public page on 2026-12-19 showed every chip
+  down 6–22% over 30 days, after the markets had closed. A "buy YES" rule fitted to 2026
+  would have bet on the trend continuing.
+- **Under 10c, the usual longshot bias:** weekly −1.6 [−2.6, −0.2], MS −1.7 [−3.1, −0.9].
+- **By the final hour, few quotes are left:** 26 tradable weekly quotes, none in MON or MS.
+
+### Drift: does the index trend, and does the market price it?
+
+Fixed before the run (`gpu_analysis.py` docstring), on Kalshi's settled Friday values:
+
+| Test | Result |
+|---|---|
+| Mean weekly change, 5 chips pooled (133 weeks, 28 dates) | +1.5% [−1.1, +4.0]. Mean absolute change 7.6% (SD 7–15% by chip) |
+| This week's change on last week's (125 pairs) | correlation +0.27 [−0.00, +0.47] |
+| … by chip | H100 +0.53, RTX 5090 +0.59, B200 +0.40, A100 −0.11, H200 −0.26 |
+| … by half (checked after) | Mar–Jun +0.42, Jul–Oct −0.07 |
+
+**Momentum: weak and not stable.** Positive overall, but its interval touches zero, two
+chips go the other way, and it disappears after June.
+
+**Market vs drift (WS ladders).** The market's median is the strike where YES midpoints
+(spread ≤ 20c, made monotone) cross 50%. It's compared with the latest Friday value public
+at the snapshot.
+
+| Snapshot | n (weeks) | Weeks ahead | Mean \|market move\| | Mean \|actual move\| | Mean market error [CI] | Error on last week's change [CI] | Market move on last week's change [CI] |
+|---|---|---|---|---|---|---|---|
+| Early | 64 (15) | 3 | 6.6% | 10.8% | +5.1% [+2.0, +8.1] | +0.45 [+0.12, +0.86] | −0.45 [−0.83, −0.11] |
+| Late | 59 (15) | 2 | 5.8% | 9.1% | +3.6% [+1.3, +5.8] | +0.25 [−0.12, +0.65] | +0.09 [−0.34, +0.31] |
+| Final | 25 (10) | 1 | 8.8% | 6.2% | −2.1% [−3.7, −0.3] | +0.03 [−0.20, +0.19] | +0.16 [−0.21, +0.51] |
+
+- **The claim holds three weeks out:** the market sat closer to the latest value (6.6%) than
+  the index ended up (10.8%).
+- **Three weeks out, the market priced against recent moves, and the index kept going.**
+  The error rises with last week's change (+0.45). Hint: the early price expected mean
+  reversion that didn't come.
+- **Not an edge yet.** It's 15 weekly dates in one rally, it rests on WS alone, the late and
+  final snapshots don't show it, and the single-strike W markets show nothing similar
+  (gaps of −1.5 to +9.1 points, every interval about ±16).
+- **Correction after the first run:** the first version compared each snapshot with *last
+  week's* value even when that value wasn't public yet, since WS events open about 6 weeks
+  ahead. That gave a spurious slope of −1.0. The table uses the value known at the snapshot.
+
+### Leading indicators: public GPU rental prices
+
+Checked 2026-12-20 from each source's own docs and terms. Nothing was scraped or downloaded.
+
+| Source | What's public | History | Terms on automated collection | Usable? |
+|---|---|---|---|---|
+| Ornn (the settlement index) | daily index, 6 GPUs, free API with no key | 3 months free; full history and hourly paid ($750–1,250/month) | Forbids automated or scheduled access, storing, and AI use (§3(6), §6A) | Only with a paid plan, and its Paid Data Use addendum (not read) would need checking |
+| Silicon Data (SDH100RT) | daily H100 rental index | 30 days free; full history $998/month | No storing in a database without consent | Paid only |
+| GetDeploying | listed prices, about 105 providers; weekly medians by GPU | Free weekly CSV (CC BY 4.0, trailing year). Paid API ($499/month): weekly since mid-2024, daily since July 2026 | No scraping; the CC licence "does not permit automated access" | One manual CSV download, if you agree. These are list prices, not deals |
+| Vast.ai | per-offer marketplace prices (on-demand and bid) via API, free key | none | Bans automated retrieval and building "any index, benchmark … market-data product" | No, without written permission |
+| RunPod | list prices in the console | none | Bans "automated or non-human means" | No |
+| Shadeform | aggregator API with on-demand and spot prices | none | Bans scripts and building databases | No, without permission |
+| Lambda | public list price page | none | Rate-limited crawling may be allowed (from a summary, not verified word for word) | Maybe a slow manual check; read the terms word for word first |
+| SF Compute | order book API (public preview) | unknown | No copying of market data; no monitoring "for any benchmarking or competitive purpose" | Ask them |
+| Akash Network | open JSON of GPU prices from providers (min / median / weighted average) | on-chain lease history exists in principle | Console terms **not yet read** | Most promising free source; read the terms first |
+| Kalshi | full order books once the markets return | candles kept | Read-only market data, as for weather | Yes |
+
+- **No free source both has history and allows collecting it.** The two that measure what
+  settles (Ornn, Silicon Data) are paid. The free ones are list prices on other platforms,
+  and most of their terms forbid automated collection.
+- **Ornn measures executed on-demand deals from undisclosed providers.** Any list-price
+  source is a loose proxy for it.
+
+### Plan, with gates (nothing built)
+
+0. **Decisions for you:** (a) whether to ask Ornn (data@ornn.com) about a research licence,
+   or pay for history; (b) whether we may read Akash's terms and, if they allow it, use its
+   on-chain lease data; (c) whether to download GetDeploying's weekly CSV once, by hand.
+1. **Relaunch watch (Kalshi only):** a daily read-only check of the 49 series for new open
+   markets, logged to `data/gpu/watch.csv`. No third-party source.
+2. **When markets return:** record order books every 15 minutes, as `zillow_logger.py`
+   does. Record each new contract's rules too, since generations differ (W vs WS, MON vs MS).
+3. **Lock a forward test before looking at new data:** the early-snapshot momentum lead
+   (market error rises with last week's change). The rule, the pass mark (97.5% interval
+   above zero, net of fees) and the sample (26 new weekly dates) are fixed in advance, as in
+   section 9.
+4. **Proxy logger, only if 0(b) or 0(c) clears and the terms allow it:** a slow daily
+   snapshot of that source alone. It must beat a gate first: does its move predict Ornn's
+   next weekly change better than Ornn's own last change?
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -773,6 +932,8 @@ traders may already use those.
    section 12.)
 7. **Zillow (section 11):** how far does the January 6 press release pin down the
    city values, and what comes out between then and January 16?
+8. **GPU compute (section 13):** when do the markets return, and in what form? Does the
+   early-snapshot momentum lead survive outside the 2026 rally?
 
 ## Reproducing
 
@@ -806,6 +967,10 @@ python -m kalshi_weather.zillow_sources --from 2027-01-05T18:00 --until 2027-01-
 # TSA model (the locked file must not change; see data/tsa/lock.json)
 python -m kalshi_weather.tsa_model --download
 python -m kalshi_weather.tsa_model
+
+# GPU compute markets (download about 15 minutes; finished series are skipped)
+python -m kalshi_weather.gpu_history --since 2026-03-01
+python -m kalshi_weather.gpu_analysis
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
