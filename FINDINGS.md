@@ -912,6 +912,113 @@ Checked 2026-12-20 from each source's own docs and terms. Nothing was scraped or
    snapshot of that source alone. It must beat a gate first: does its move predict Ornn's
    next weekly change better than Ornn's own last change?
 
+### Follow-up, 2026-12-20
+
+- **Gate 1 is running:** `gpu_watch.py`, task `KalshiWeatherGpuWatch`
+  (`scripts/install_gpu_watch_task.ps1`), daily at 09:25. It checks every Ornn-settled
+  series, including new ones, for open or scheduled markets. Output goes to
+  `data/live/gpu_watch/` (`runs.csv`, and `ALERT.txt` when something appears). First run:
+  49 series, nothing open.
+- **Akash terms:** none found. The console's terms page has no text, `akash.network/terms`
+  is a 404, the API docs don't mention the gpu-prices endpoint, and the only legal texts are
+  a privacy policy (personal data only) and Apache 2.0 for the console's *source code*,
+  which doesn't clearly cover the data. Its use is **undetermined**. Ask Akash before
+  collecting anything.
+- **GetDeploying weekly CSV** (download by hand):
+  `https://getdeploying.com/dataset/gpu-prices/weekly.csv`. Save it as
+  `data/gpu/sources/getdeploying_weekly_YYYYMMDD.csv`. CC BY 4.0, trailing 53 weeks.
+  Columns: gpu_slug, date, billing_type, reservation_months, min/max/median price,
+  provider_median_price, provider_count, offering_count. Weeks before 2026-07-30 hold one
+  capture each. Attribution: "GetDeploying, GPU rental price history,
+  https://getdeploying.com/gpus, CC BY 4.0".
+- **Ornn:** you're writing to them yourself.
+
+## 14. Scoping OpenRouter tokens and ERCOT weekly power (metadata only)
+
+Checked 2026-12-20, from each market's rules, Kalshi's public market data, the sources' own
+docs, and the scouting candles already saved (`data/scout/`). No source data was collected.
+
+### OpenRouter token totals (KXTOKENUSE weekly, KXTOKENUSEM "monthly")
+
+- **Open now:** KXTOKENUSE-26DEC21 (19 strikes, closes Sunday 23:59 ET) and
+  KXTOKENUSEM-26DEC28 (17 strikes). The daily series (KXTOKENUSED) last settled on
+  2026-09-11.
+- **What settles them:** "the token usage included in OpenRouter's AI Model Rankings" for
+  seven **UTC** days, Monday to Sunday, "as observed at 10:00 AM ET" the next Monday. The
+  "month" is four such weeks (December 2026 = Nov 30 to Dec 27). Recent values: 250.02T for
+  Dec 7–13, 833T for "November" (Nov 2–29).
+- **Timing:** the last UTC day ends at 00:00 UTC Monday (19:00 ET Sunday), and trading
+  closes at 04:59 UTC, **about 5 hours later**. OpenRouter's data updates continuously, and
+  its example shows a day's total about 2 hours after the day ends. So most of the week is
+  public well before close, and possibly all of it.
+- **Data:** `GET https://openrouter.ai/api/v1/datasets/rankings-daily` gives daily
+  totals by UTC day since 2025-01-01, as the top 50 models plus an "other" row. Licence CC BY
+  4.0. Limits: 30 requests per minute and 500 per day.
+- **Key:** anyone can create one, but OpenRouter's terms (§4.1) say API calls need a
+  credit purchase (minimum $5). Whether this endpoint works with no credit is
+  **unverified**. Its terms forbid scraping the site (§7 item 5), so the API is the only
+  allowed route.
+- **Tradable quotes (20 settled events):**
+
+  | Time before close | Tradable quotes | Events with one |
+  |---|---|---|
+  | 72 h | 27 | 10 of 20 |
+  | 24 h (6 of 7 days over) | 10 | 7 |
+  | 6 h (last day almost over) | 1 | 1 |
+  | 3 h and 1 h (week over) | 0 | 0 |
+
+  Once the answer is public, the book is empty.
+- **First check, if you get a key:** do the API's daily totals add up to Kalshi's settled
+  values (250.02T, 833T)?
+
+### ERCOT weekly power (KXERCOTHOUW, KXERCOTNORTHW, KXERCOTWESTW)
+
+- **Open now:** the week ending 2026-12-25 for all three hubs, 7 strikes each. Asks are
+  6–12c, bids 0–3c, and almost nothing has traded.
+- **Settlement: real-time, not day-ahead.** It's the simple average of ERCOT's 15-minute
+  real-time Settlement Point Prices (NP6-905-CD) from Friday 5 PM EST to the next Friday
+  5 PM EST, first published version, negative prices included, rounded to the cent;
+  equality resolves No. The monthly series (…M) work the same way over a calendar month.
+- **How much is public before close:** trading closes at 4:59 PM EST Friday, one minute
+  before the period ends. ERCOT posts real-time prices every 15 minutes, so at close about
+  all but the last interval or two of the week's 672 are known. ERCOT doesn't state the
+  posting delay. Earlier in the week, the next day's *day-ahead* hub prices (NP4-190-CD,
+  posted once a day) are a public forecast of the rest; ERCOT's pages don't give the clock
+  time.
+- **Data access:** ERCOT's public API needs a registered account and a subscription key
+  (cost not stated on the pages read). Limits: 30 requests per minute and 1,000 files per
+  download. The terms forbid accounts registered by bots and limit downloads of the same
+  Data Portal report to 3 a year. Yearly historical hub price files exist (NP4-180-ER
+  day-ahead, NP6-785-ER real-time).
+- **Tradable quotes (27 settled hub-weeks):**
+
+  | Time before close | Two-sided quotes | Tradable | Hub-weeks with one |
+  |---|---|---|---|
+  | 72 h (~57% of the week known) | 57 | 10 | 10 of 27 |
+  | 24 h (~86% known) | 46 | 6 | 6 |
+  | 6 h | 41 | 3 | 3 |
+  | 1 h | 47 | 1 | 1 |
+
+  Two-sided quotes stay, but with 5–10c spreads around prices near 0 or 100c. These are best
+  bid and ask from hourly candles; depth is unknown.
+
+### What this means
+
+- **Both answers are mostly public before the close, and both books mostly go empty or
+  wide by then.** The edge, if any, is earlier in the period: Saturday for OpenRouter,
+  Tuesday or Wednesday for ERCOT. There, a running total plus a forecast for the rest has
+  to beat the price.
+- **ERCOT** has the better public forecast (day-ahead prices), but trades least: about
+  140–600 contracts a day per hub and 10 tradable quotes in 27 hub-weeks at the 72-hour
+  mark. It may be predictable without being tradable.
+- **OpenRouter** trades more (about 9,000 contracts a day weekly), but the last tradable
+  quote comes about a day before close, and testing needs an OpenRouter key (probably $5).
+- **Next step:** for OpenRouter, check that the API totals reproduce Kalshi's settled
+  values before any model.
+- **ERCOT is parked (2026-12-20)** because so little trades. To revisit: register for the
+  API, download the yearly hub files once by hand, check them against Kalshi's settled
+  values, and see whether quotes 2–3 days before close have improved.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -932,7 +1039,9 @@ Checked 2026-12-20 from each source's own docs and terms. Nothing was scraped or
    section 12.)
 7. **Zillow (section 11):** how far does the January 6 press release pin down the
    city values, and what comes out between then and January 16?
-8. **GPU compute (section 13):** when do the markets return, and in what form? Does the
+8. **OpenRouter (section 14):** do the API totals reproduce Kalshi's settled values, and
+   is anything tradable a day or more before close? (ERCOT parked.)
+9. **GPU compute (section 13):** when do the markets return, and in what form? Does the
    early-snapshot momentum lead survive outside the 2026 rally?
 
 ## Reproducing
@@ -971,6 +1080,7 @@ python -m kalshi_weather.tsa_model
 # GPU compute markets (download about 15 minutes; finished series are skipped)
 python -m kalshi_weather.gpu_history --since 2026-03-01
 python -m kalshi_weather.gpu_analysis
+python -m kalshi_weather.gpu_watch   # daily relaunch check (scripts/install_gpu_watch_task.ps1)
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
