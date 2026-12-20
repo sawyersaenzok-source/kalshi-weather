@@ -1014,7 +1014,11 @@ docs, and the scouting candles already saved (`data/scout/`). No source data was
 - **OpenRouter** trades more (about 9,000 contracts a day weekly), but the last tradable
   quote comes about a day before close, and testing needs an OpenRouter key (probably $5).
 - **Next step:** for OpenRouter, check that the API totals reproduce Kalshi's settled
-  values before any model.
+  values before any model. `openrouter_check.py --probe` makes one request to see whether a
+  free key without credit works. Gate 1 (`--gate1`, rules fixed 2026-12-20 before any API
+  call): PASS only if, for every settled event, the API total falls on the same side of
+  every strike as Kalshi's value, and the median absolute difference on full-precision
+  values is at most 1% (values rounded to whole trillions must agree within 0.5T).
 - **ERCOT is parked (2026-12-20)** because so little trades. To revisit: register for the
   API, download the yearly hub files once by hand, check them against Kalshi's settled
   values, and see whether quotes 2–3 days before close have improved.
