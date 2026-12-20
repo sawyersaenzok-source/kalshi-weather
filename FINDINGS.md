@@ -3,7 +3,7 @@
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
 NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
-10 to 12: 2026-12-19; section 13: 2026-12-20) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+10 to 12: 2026-12-19; sections 13 to 15: 2026-12-20) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -43,7 +43,8 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
   20 best candidates.** Most have few quotes tight enough to trade, and every
   apparent bias on tradable quotes rests on 5 or fewer settlement dates.
 - **TSA passenger counts: a simple model loses to the price at all 18 snapshots
-  (section 12).** Of the three scouting picks, OpenRouter and ERCOT are still untested.
+  (section 12).** The other two scouting picks are parked untested: ERCOT because
+  little trades, OpenRouter because it needs a paid key (section 14).
 - **Zillow's numbers get out early (section 11).** Metro values were in a press
   release 9 days before the data files. The next one is expected January 6.
 - **GPU compute (Ornn index, section 13): nothing to trade right now.** Kalshi pulled
@@ -52,6 +53,12 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
   prices were too low while the index rallied in 2026. Three weeks out, the market
   priced against recent moves that then continued, but that rests on 15 weeks of one
   rally. Ornn's terms forbid collecting its index automatically.
+- **Earnings-call mention markets (section 15): YES is overpriced, but the edge is fading.**
+  On tradable quotes before 535 calls, YES settled about 5 points below the ask. Buying NO
+  at the bid netted +0.4c to +0.6c per contract after fees, with intervals that include zero.
+  It made +2.2c to +2.9c in the first half of the dates and −1.1c to −2.0c in the second.
+  "It was said last quarter" adds nothing to the price. A transcript source needs your
+  decision before Gate 1.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -1019,9 +1026,169 @@ docs, and the scouting candles already saved (`data/scout/`). No source data was
   call): PASS only if, for every settled event, the API total falls on the same side of
   every strike as Kalshi's value, and the median absolute difference on full-precision
   values is at most 1% (values rounded to whole trillions must agree within 0.5T).
+- **OpenRouter is parked (2026-12-20).** We have no key and won't spend money on one, so
+  neither `--probe` nor `--gate1` has been run. To revisit: create a key (and buy the
+  $5 credit if the probe shows it's needed), run `--probe`, then `--gate1`. The gate's rules
+  are already fixed and wait in `openrouter_check.py`.
 - **ERCOT is parked (2026-12-20)** because so little trades. To revisit: register for the
   API, download the yearly hub files once by hand, check them against Kalshi's settled
   values, and see whether quotes 2–3 days before close have improved.
+
+## 15. Earnings-call mention markets: Gate 0 (`earnings_history.py`, `earnings_analysis.py`)
+
+Run 2026-12-20. Kalshi data only: no transcripts were collected. All settings in
+`earnings_analysis.py`'s docstring were fixed before the first result. One check was added
+afterwards and is marked post hoc.
+
+### Data
+
+- **232 series** (KXEARNINGSMENTION*, KXMENTIONEARN*, the misspelled KXEARNIGNSMENTIONJPM, and
+  Berkshire's KXBRKEM / KXBRKMENTION). 8,290 settled markets in 599 events, 2025-03-12 to
+  2026-12-18, with hourly candles. One event is one company's call; one market is one word.
+- **The call time comes from Kalshi's milestones** (`GET /milestones`, type `company_report`,
+  `start_date`). Market `close_time` isn't the call time: META's 2026-10-21 markets all closed
+  the next morning. We dropped 29 events with no milestone, and 35 whose busiest hour fell
+  outside 1 hour before to 6 hours after the stated start (time taken as wrong).
+- **Used: 7,304 markets in 535 events, 170 companies.** 150 companies have 2 or more events.
+- **The word is `custom_strike.Word`, not the ticker:** `KXEARNINGSMENTIONMETA-26OCT21-WOND` is
+  "Muse (3+ times)".
+
+### Liquidity
+
+| Snapshot | Markets quoted | Two-sided | Tradable (mid 10–90c, spread ≤10c) | Events with one | Median spread |
+|---|---|---|---|---|---|
+| D-1 (24 h before the call) | 5,887 | 5,856 | 4,400 | 500 of 535 | 4c |
+| H-1 (1 h before the call) | 7,171 | 7,069 | 5,044 | 531 of 535 | 3c |
+
+Median volume is 4,200 contracts per word and 75,000 per call (13 words per call). 43% of
+volume trades before the call starts. These are hourly best bid and ask; depth is unknown.
+
+### Calibration (tradable quotes, intervals resample whole calls)
+
+Gap = settled YES rate minus price, in points. A YES buyer pays the ask; a NO buyer pays
+1 − bid, so the NO gap is bid − settled YES. Net deducts the taker fee (rounded to $0.0001).
+
+| Snapshot, group | n | Calls | Ask / bid | Settled YES | YES gap [95% CI] | NO gap [95% CI] | NO net [95% CI] |
+|---|---|---|---|---|---|---|---|
+| D-1, all | 4,400 | 500 | 53.9 / 49.9 | 48.2% | −5.7 [−7.0, −4.2] | +1.7 [+0.3, +3.1] | +0.4 [−1.0, +1.7] |
+| D-1, repeat words | 2,331 | 346 | 53.1 / 49.3 | 46.6% | −6.5 [−8.5, −4.6] | +2.7 [+0.7, +4.7] | +1.3 [−0.6, +3.3] |
+| D-1, new words | 867 | 271 | 53.8 / 50.1 | 52.8% | −0.9 [−4.0, +1.9] | −2.7 [−5.5, +0.3] | −4.0 [−6.9, −1.0] |
+| D-1, company's first call | 1,202 | 146 | 55.4 / 51.2 | 48.0% | −7.4 [−9.9, −5.0] | +3.2 [+0.7, +5.6] | +1.8 [−0.7, +4.2] |
+| H-1, all | 5,044 | 531 | 52.5 / 49.0 | 47.1% | −5.4 [−6.6, −4.1] | +1.9 [+0.6, +3.2] | +0.6 [−0.7, +1.8] |
+| H-1, repeat words | 2,721 | 360 | 51.2 / 47.8 | 45.9% | −5.3 [−7.2, −3.6] | +1.9 [+0.1, +3.8] | +0.6 [−1.2, +2.5] |
+| H-1, new words | 931 | 293 | 52.7 / 49.4 | 50.3% | −2.4 [−5.3, +0.6] | −0.8 [−3.8, +2.0] | −2.2 [−5.2, +0.7] |
+| H-1, company's first call | 1,392 | 166 | 54.8 / 51.0 | 47.3% | −7.4 [−9.7, −5.2] | +3.6 [+1.4, +5.9] | +2.3 [+0.1, +4.6] |
+| *Post hoc:* D-1, before 2026-07-29 | 2,151 | 267 | 55.9 / 51.4 | 47.2% | −8.7 | +4.2 | +2.9 [+1.0, +4.8] |
+| *Post hoc:* D-1, from 2026-07-29 | 2,249 | 233 | 52.0 / 48.6 | 49.2% | −2.8 | −0.6 | −2.0 [−3.9, −0.1] |
+| *Post hoc:* H-1, before 2026-07-16 | 2,522 | 279 | 53.3 / 49.6 | 46.0% | −7.3 | +3.6 | +2.2 [+0.5, +4.1] |
+| *Post hoc:* H-1, from 2026-07-16 | 2,522 | 252 | 51.6 / 48.3 | 48.1% | −3.4 | +0.2 | −1.1 [−3.0, +0.7] |
+
+Word types: *repeat* = the same word (and count) was offered for the company before; *new* =
+not offered before, at a company with earlier calls; *first* = the company's first call in the
+data.
+
+- **YES is overpriced.** YES settled below the ask in every 10c midpoint bucket from 10c to
+  90c, by about 2 to 9 points. This isn't only the longshot effect: it's as large at 60–80c
+  as at 20–30c. The settled rate also falls below the *midpoint*, by about 2 to 4 points.
+- **The spread takes most of it.** NO at the bid makes +1.7c to +1.9c before fees, and +0.4c
+  to +0.6c after. Both net intervals include zero.
+- **It's in words seen before, not new topical words.** Repeat words and first calls favour
+  NO. New topical words come out fair or slightly YES-friendly: buying NO on them lost 4.0c
+  net at D-1.
+- **The edge has faded (post hoc).** Through mid-2026, NO netted +2.2c to +2.9c, with
+  intervals above zero. Since then it nets −1.1c to −2.0c. The market has more events and
+  tighter quotes now (as with AAA gas, section 7). A rule fitted to the whole sample would be
+  fitted mostly to the early period.
+- **Count words** ("2+", "3+", "5+ times": 95 markets) look more overpriced still (H-1 YES −14.0
+  [−25.1, −2.7]), but there are only 67 tradable quotes.
+
+### Repeat-word test
+
+Pairs are a word offered in a call and in the same company's previous call: 2,803 at D-1 and
+3,563 at H-1 (spread ≤10c).
+
+| Snapshot | Last quarter | n | Average mid | Settled YES | Gap vs mid [95% CI] |
+|---|---|---|---|---|---|
+| D-1 | hit | 1,557 | 72.8 | 69.2% | −3.6 [−5.7, −1.4] |
+| D-1 | missed | 1,246 | 29.8 | 25.7% | −4.1 [−6.6, −1.7] |
+| H-1 | hit | 1,974 | 72.9 | 69.9% | −3.1 [−5.0, −1.3] |
+| H-1 | missed | 1,589 | 27.0 | 24.7% | −2.4 [−4.4, −0.5] |
+
+| Walk-forward predictor | Brier minus market's (D-1) [95% CI] | (H-1) |
+|---|---|---|
+| Last quarter's result alone (hit rate by last result) | +0.034 [+0.028, +0.040] | +0.044 [+0.037, +0.050] |
+| Price plus last quarter (logistic) | −0.001 [−0.004, +0.001] | −0.000 [−0.002, +0.001] |
+
+Market Brier: 0.169 at D-1, 0.156 at H-1.
+
+- **Last quarter's result does predict this quarter:** words that hit settled YES 69–70% of
+  the time, misses 25–26%.
+- **The price already has it.** On its own, last quarter's result is much worse than the
+  price. Added to the price, it gets a full-sample coefficient of about 0 (+0.03 at D-1, −0.08
+  at H-1) and no gain. Gate not passed. The same YES overpricing shows in both groups, so it
+  isn't about the word's history.
+
+### Rules: word forms and what counts (contract terms PDF and every market's rules)
+
+- **Contract terms** (`assets.kalshi.com/contract_terms/EARNINGSMENTION.pdf`, a generic
+  "NEWMENTION" template):
+  - *Count:* plurals and possessives ("Immigrants", "Russia's"); open and hyphenated
+    compounds ("fire station", "non-fat"); homographs whatever the meaning; the word inside
+    company names; minor mispronunciations; acronyms said or spelled out; numbers said as
+    words.
+  - *Don't count:* other inflections ("Immigration", "running"); closed compounds
+    ("wildfire"); the singular when the word is plural ("Veterans" → "Veteran" doesn't count);
+    expanded acronyms ("AI" → "artificial intelligence"); homophones; text shown on slides
+    but not read aloud.
+  - *Dictionaries:* Merriam-Webster and the OED decide compound type.
+- **What counts as said:** any company representative, *including the operator*, during the
+  live call or official broadcast, *including the Q&A* (6,882 of 7,304 markets say this
+  explicitly). Analysts' questions aren't mentioned, so they don't count.
+- **Exceptions to watch:** 33 markets in 3 events (2 of them Micron) counted only the analyst
+  call, not the prepared remarks. A word can be a list of alternatives ("VR / Virtual
+  Reality", 1,068 markets) or need a count ("3+ times": 74 markets; 2+: 14; 5+: 7). Some
+  strikes are "Event does not qualify", which resolves on cancellation.
+- **The settlement source changed wording:** "Video ... primarily used; transcripts from news
+  publications if no consensus" (to 2026-10). From 2026-09: "How this is resolved: Video ...".
+  156 markets in 2026 named "internal & external (official) transcripts". Kalshi resolves on
+  **video**, so a written transcript is a proxy and can miss words or render them differently.
+- **The cancellation and postponement rules matter for a forward test:** a call moved within
+  14 days keeps the market open.
+
+### Gate 1: free transcript sources (terms read 2026-12-20, nothing downloaded)
+
+| Source | What's free | Terms on automated use and storage | Verdict |
+|---|---|---|---|
+| **Alpha Vantage** `EARNINGS_CALL_TRANSCRIPT` | Free key; any quarter since 2010Q1; **25 requests a day** | Licence is "personal, non-commercial use". It counts as commercial only *beyond* "investment analysis, research, testing, monitoring, and any other activities that are private and individual in nature" (ToS §2(a)(i)). It's an API, so scripted calls are expected. No storage ban found | **Best free option.** Needs a free key (email sign-up). At 25 a day, 4 past quarters for ~110 January companies takes about 18 days |
+| SEC EDGAR | Free, public domain ("may be copied or further distributed") | 10 requests/second, declared User-Agent | Allowed, but only where a company filed its remarks or transcript as an 8-K exhibit, which is patchy. Good for prepared remarks, rarely Q&A |
+| Hugging Face sets (kurry/sp500_earnings_transcripts: 33k calls 2005–2025, MIT "for research and educational use only"; glopardo: no licence shown) | Free | Provenance not stated (Capital IQ IDs hint at a licensed vendor) | Ask the owners first; rights unclear |
+| API Ninjas | Transcripts are Premium only | Storing allowed only on Business plan ($99/month) and up | Paid |
+| EarningsCall.biz | Apple and Microsoft only, free | Paid plans from $60/month | Paid |
+| Motley Fool, Seeking Alpha | Readable pages | Both forbid scripts and storing (Fool §7–8, SA §6) | Not usable |
+| Financial Modeling Prep | — | Every page returned 403 | Not assessed |
+| Company IR sites | Webcasts; some post transcripts | Terms vary by company; Meta's terms page didn't load | Case by case |
+
+The source **is not the settlement source.** Kalshi listens to the video, so a transcript's
+base rates will be slightly off, especially for alternatives, counts and compounds.
+
+### Proposed plan (nothing locked yet)
+
+1. **Gate 1, for you to decide:** whether to sign up for a free Alpha Vantage key. If yes:
+   first a check with no trading content. For 20 settled Kalshi calls, does the transcript's
+   word count (counted under Kalshi's rules above) agree with Kalshi's result? Pass if 95% or
+   more of markets agree. Only then collect the earlier quarters for companies with January
+   calls, at 25 requests a day.
+2. **Gate 2, January forward test (Kalshi data only, needs no transcripts).** Rule, to be
+   locked by hash before 2027-01-12: at H-1, buy 1 NO at 1 − bid on every tradable quote
+   (mid 10–90c, spread ≤10c), all word types. This is the simplest rule; it doesn't pick the
+   repeat-word or first-call groups after seeing them. Pass: mean net P&L per contract has a
+   95% call-clustered interval above zero. Scored once, on calls from 2027-01-12 to
+   2027-02-28, with at least 60 calls with a trade (111 mention calls are already scheduled
+   then); otherwise extend through April. Kalshi keeps the candles, so nothing has to run
+   during the season. *Expectation:* the late half (−1.1c [−3.0, +0.7]) suggests it fails.
+3. **Gate 2b, only if Gate 1 passes:** a base-rate model (share of a company's past
+   transcripts containing the word, under Kalshi's rules). It needs a lower Brier score than
+   the H-1 price on January calls before any trading rule, as in sections 5, 8 and 12.
 
 ## Open questions
 
@@ -1040,13 +1207,16 @@ docs, and the scouting candles already saved (`data/scout/`). No source data was
    compete.
 6. **Scouting picks (section 10):** does public data beat the price for
    OpenRouter or ERCOT, at a time when the market can still be traded? (TSA: no,
-   section 12.)
+   section 12. OpenRouter and ERCOT are parked, section 14.)
 7. **Zillow (section 11):** how far does the January 6 press release pin down the
    city values, and what comes out between then and January 16?
-8. **OpenRouter (section 14):** do the API totals reproduce Kalshi's settled values, and
-   is anything tradable a day or more before close? (ERCOT parked.)
+8. **OpenRouter (section 14), parked:** do the API totals reproduce Kalshi's settled
+   values? This needs a key. (ERCOT is parked too.)
 9. **GPU compute (section 13):** when do the markets return, and in what form? Does the
    early-snapshot momentum lead survive outside the 2026 rally?
+10. **Earnings mentions (section 15):** is the YES overpricing gone, as the late half
+    suggests (Gate 2)? Do past transcripts give base rates the price lacks (Gate 1, needs a
+    source decision)?
 
 ## Reproducing
 
@@ -1085,6 +1255,10 @@ python -m kalshi_weather.tsa_model
 python -m kalshi_weather.gpu_history --since 2026-03-01
 python -m kalshi_weather.gpu_analysis
 python -m kalshi_weather.gpu_watch   # daily relaunch check (scripts/install_gpu_watch_task.ps1)
+
+# Earnings-call mention markets (download about 35 minutes; finished series are skipped)
+python -m kalshi_weather.earnings_history
+python -m kalshi_weather.earnings_analysis
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)

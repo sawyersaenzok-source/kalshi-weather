@@ -1,0 +1,96 @@
+import math
+
+from kalshi_weather.earnings_analysis import (build, classify, fee, fit_logistic, milestone_map, quote_at,
+                                              series_suffix, word_key)
+from kalshi_weather.earnings_history import is_earnings_series
+
+
+def test_series_selection():
+    assert is_earnings_series({"ticker": "KXEARNINGSMENTIONMETA"})
+    assert is_earnings_series({"ticker": "KXMENTIONEARNMU"})
+    assert is_earnings_series({"ticker": "KXEARNIGNSMENTIONJPM"})
+    assert is_earnings_series({"ticker": "KXBRKEM"})
+    assert is_earnings_series({"ticker": "KXFOO", "tags": ["Earnings mentions"]})
+    assert not is_earnings_series({"ticker": "KXTSLAEARN"})
+    assert not is_earnings_series({"ticker": "KXBRKEMX"})
+    assert series_suffix("KXMENTIONEARNCCL") == series_suffix("KXEARNINGSMENTIONCCL") == "CCL"
+    assert series_suffix("KXBRKMENTION") == "BRK"
+
+
+def test_word_key():
+    assert word_key("Muse (3+ times)") == ("muse", 3)
+    assert word_key("VR / Virtual Reality") == ("vr/virtual reality", 1)
+    assert word_key("  Tariff  ") == ("tariff", 1)
+    assert word_key("AI (10+ times)") == ("ai", 10)
+
+
+def test_fee_rounds_up():
+    assert fee(0.5) == 0.0175
+    assert fee(0.03) == 0.0021  # 0.002037 -> up
+
+
+def test_quote_at_staleness():
+    cs = [[100, "0.40", "0.45", "0.42", "1"], [3700, "0.41", "0.44", "0.42", "1"]]
+    assert quote_at(cs, 3700) == (0.41, 0.44)
+    assert quote_at(cs, 3699) == (0.40, 0.45)
+    assert quote_at(cs, 3700 + 7201) is None
+    assert quote_at(cs, 50) is None
+
+
+def test_milestone_map_uses_primary_and_main():
+    ms = [{"primary_event_tickers": ["A-1"], "start_date": "2026-01-01T21:00:00Z", "last_updated_ts": "1"},
+          {"primary_event_tickers": [], "details": {"main_game_event_ticker": "B-1"},
+           "start_date": "2026-01-02T21:00:00Z", "last_updated_ts": "1"},
+          {"primary_event_tickers": ["A-1"], "start_date": "2026-01-01T22:00:00Z", "last_updated_ts": "2"}]
+    m = milestone_map(ms)
+    assert m["A-1"]["start_date"].startswith("2026-01-01T22") and "B-1" in m
+
+
+def _r(event, start, base, win, n=1, company="X"):
+    return {"event": event, "start": start, "base": base, "n_min": n, "win": win, "company": company}
+
+
+def test_classify_types_and_last_hit():
+    rows = [_r("E1", 1, "ai", 1), _r("E1", 1, "cloud", 0),
+            _r("E2", 2, "ai", 0), _r("E2", 2, "tariff", 1),
+            _r("E3", 3, "ai", 1), _r("E3", 3, "cloud", 1), _r("E3", 3, "ai", 1, n=3)]
+    classify(rows)
+    t = {(r["event"], r["base"], r["n_min"]): (r["type"], r["last_hit"]) for r in rows}
+    assert t[("E1", "ai", 1)] == ("first", None)
+    assert t[("E2", "ai", 1)] == ("repeat", 1)
+    assert t[("E2", "tariff", 1)] == ("new", None)
+    assert t[("E3", "ai", 1)] == ("repeat", 0)
+    assert t[("E3", "cloud", 1)] == ("repeat", None)  # offered 2 events back, not consecutive
+    assert t[("E3", "ai", 3)] == ("new", None)        # count threshold is a different word key
+
+
+def _market(ticker, word, result, candles, open_time="2026-01-01T00:00:00Z"):
+    return {"ticker": ticker, "event_ticker": "KXEARNINGSMENTIONX-26JAN05", "custom_strike": {"Word": word},
+            "result": result, "candles": candles, "open_time": open_time, "volume_fp": "10",
+            "rules_secondary": ""}
+
+
+def test_build_snapshots_and_timing_check():
+    start = 1767650400  # 2026-01-05T22:00Z
+    ms = {"KXEARNINGSMENTIONX-26JAN05": {"start_date": "2026-01-05T22:00:00Z", "details": {"ticker": "x"}}}
+    cs = [[start - 24 * 3600, "0.30", "0.35", "", "5"], [start - 3600, "0.50", "0.52", "", "5"],
+          [start + 3600, "0.99", "1.00", "", "500"]]
+    rows, info = build([_market("T1", "Cloud", "yes", [c[:] for c in cs]),
+                        _market("T2", "Event does not qualify", "no", [])], ms)
+    assert len(rows) == 1 and rows[0]["company"] == "X"
+    assert rows[0]["D-1"] == {"bid": 0.30, "ask": 0.35} and rows[0]["H-1"] == {"bid": 0.50, "ask": 0.52}
+    assert info["dropped: does-not-qualify strike"] == 1
+    bad = [[start - 48 * 3600, "0.3", "0.4", "", "900"], [start + 3600, "0.9", "1", "", "5"]]
+    rows, info = build([_market("T3", "AI", "yes", bad)], ms)
+    assert rows == [] and info["events dropped: volume peak outside call window"] == 1
+
+
+def test_logistic_recovers_signal():
+    X, y = [], []
+    for i in range(400):
+        x = (i % 20 - 10) / 5
+        p = 1 / (1 + math.exp(-(0.5 + 1.5 * x)))
+        X.append([1, x])
+        y.append(int((i * 7919 % 1000) / 1000 < p))
+    b = fit_logistic(X, y)
+    assert 0.8 < b[1] < 2.5
