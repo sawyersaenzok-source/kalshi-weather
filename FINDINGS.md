@@ -2,8 +2,8 @@
 
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
-NWS lookup. Numbers were last reproduced on 2026-12-18 from the CSVs in
-`data/` (gitignored). The commands are listed at the end.
+NWS lookup. Numbers were last reproduced on 2026-12-18 (section 10:
+2026-12-19) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -39,6 +39,10 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 from the CSVs in
   are in a locked forward test on markets settling from 2026-12-19 (section
   9). AAA follows wholesale prices over about two
   weeks, but its own previous daily change predicts it better.
+- **Scouting all 18,226 Kalshi series (section 10): no established edge in the
+  20 best candidates.** Most have few quotes tight enough to trade, and every
+  apparent bias on tradable quotes rests on 5 or fewer settlement dates. Next to
+  dig into: TSA counts, OpenRouter token totals, ERCOT weekly power prices.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -485,6 +489,158 @@ market):
 - **Expectation:** section 8 doesn't rule the leads out, but it shows that
   the 22:00 daily price is very accurate overall.
 
+## 10. Scouting every Kalshi series (`series_scan.py`, `series_report.py`, `scout_calibration.py`, `scout_rank.py`)
+
+Run 2026-12-19. Market data and metadata only: no forecast model and no
+trading backtest.
+
+### Census
+
+Kalshi lists **18,226 series**. **5,711** had at least one market settle from
+2026-06-19 to 2026-12-19, for 14.5 million settled markets (parlays
+excluded).
+
+| Category | Active series | Settled markets | Median daily volume | Median open spread |
+|---|---|---|---|---|
+| Sports | 2,217 | 3,078,328 | 14,921 | 3.0c |
+| Elections | 877 | 27,354 | 464 | 4.5c |
+| Financials | 592 | 755,766 | 392 | 8.0c |
+| Politics | 541 | 7,636 | 267 | 6.0c |
+| Economics | 349 | 77,898 | 374 | 5.0c |
+| Entertainment | 308 | 41,860 | 776 | 4.0c |
+| Mentions | 278 | 24,212 | 2,552 | 9.0c |
+| Climate and Weather | 236 | 247,313 | 536 | 5.8c |
+| Science and Technology | 137 | 8,844 | 443 | 5.0c |
+| Crypto | 104 | 9,414,094 | 997 | 4.0c |
+| Commodities | 68 | 840,281 | 1,212 | 4.5c |
+| Companies | 4 | 7 | 320 | 9.0c |
+
+The row for each series, with its settlement sources, listing frequency and
+predictability flag, is in `data/series_scan/series_summary.csv`.
+
+- **Daily volume is an estimate.** Listings give only lifetime volume, so each
+  settled market's volume is spread evenly over the days it was open. The
+  table shows the median series in each category.
+- **Open spread** is one snapshot of two-sided quotes (2026-12-19, about
+  18:40 ET). A second column, `spread_hist`, samples past daily closes from
+  each series' busiest markets, so it flatters them. 385 active series have
+  neither.
+- **Kalshi's metadata isn't reliable.** Some series name an obviously wrong
+  source (a few inflation comparisons list "San Francisco Unified School
+  District"). Read each market's rules.
+
+### Shortlist
+
+253 series are flagged as partly predictable from free public data: 196 in
+the 20 shortlisted candidates and 57 others (mortgage rates, national AAA gas,
+CPI components and so on, with the reason for each). The flags come from
+reading titles, sources and a sample of rules, so some will have been missed.
+
+The 20 were fixed from rules, volume and spreads before any calibration was
+run. Sibling series with the same rules count as one candidate.
+
+### Calibration
+
+**Setup:** up to about 600 settled markets per candidate (6,514 in all). YES
+asks are taken halfway through each event, three quarters of the way, and
+1 hour before its scheduled end. Intervals resample whole settlement dates.
+"Tradable" means a 10–90c midpoint and a spread of 10c or less.
+
+- **No candidate shows an established bias.** Across all candidates, asks are
+  too high, but most of that is wide spreads: only 1,237 of 11,606
+  contract-snapshots were tradable.
+- **On tradable quotes, every result whose interval excludes zero rests on 5 or
+  fewer settlement dates.** With 20 candidates, several snapshots and both
+  sides of the quote, some would appear by chance.
+- **By the last hour, little is left.** Nine candidates had no tradable quote
+  at all 1 hour before the end. Where the number is public by then, the market
+  has usually priced it or the book is empty.
+
+Ranking (score out of 9: public data 0–3, late tradable quotes 0–3, settlement
+pace 0–2, low attention 0–1). **The scoring was written after seeing the
+calibration, so it organises judgement; it isn't a test.** Late tradable =
+tradable quotes at the last two snapshots / dates that had one. Gap = settled
+YES minus ask, in points, on all tradable quotes.
+
+| Rank | Candidate | Events | Vol/day | Open spread | Late tradable | Gap vs ask [95% CI] | Score |
+|---|---|---|---|---|---|---|---|
+| 1 | TSA weekly average | 25 | 1,865 | 4c | 47 / 23 | −6.6 [−24.3, +8.9] | 8 |
+| 2 | TSA daily count | 70 | 1,707 | 6c | 72 / 26 | −2.1 [−17.1, +12.3] | 7 |
+| 3 | City monthly rain (36 series) | 106 | 422 | 4c | 67 / 9 | −4.7 [−14.6, +3.3] | 7 |
+| 4 | OpenRouter token totals | 20 | 4,957 | 8c | 17 / 9 | −6.2 [−23.7, +11.7] | 7 |
+| 5 | ERCOT weekly power (3 hubs) | 27 | 440 | 9c | 10 / 7 | −8.9 [−32.2, +18.1] | 7 |
+| 6 | New Jersey weekly gas | 16 | 1,537 | 19c | 16 / 6 | +11.7 [−14.9, +32.6] | 7 |
+| 7 | Treasury cash balance | 10 | 301 | 4.5c | 8 / 5 | −22.6 [−41.5, −8.9], 5 dates | 7 |
+| 8 | Gasoline CPI | 6 | 1,343 | 6c | 9 / 4 | −41.0 [−64.4, +1.2] | 7 |
+| 9 | Tornado count | 3 | 788 | 6c | 5 / 3 | −23.0 [−37.3, +2.7] | 7 |
+| 10 | Chicken wing price | 3 | 563 | 7c | 3 / 1 | 1 date only | 7 |
+| 11 | PJM weekly power (3 hubs) | 24 | 290 | 10c | 14 / 5 | −11.1 [−25.9, +10.8] | 6 |
+| 12 | OpenRouter open-weight share | 8 | 543 | 11.5c | 4 / 2 | −35.9 [−56.0, −20.7], 3 dates | 6 |
+| 13 | Zillow home values (16 series) | 16 | 1,018 | 11c | 42 / 1 | −48.4, 1 date only | 6 |
+| 14 | State gas daily change (50) | 1,740 | 262 | 2c | 38 / 11 | −4.2 [−9.7, +0.6] | 5 |
+| 15 | MISO weekly power | 8 | 361 | 10c | 2 / 2 | −10.4 [−27.3, +15.8] | 5 |
+| 16 | SPR level | 24 | 2,422 | 10c | 0 / 0 | +1.1 [−32.5, +25.6] | 5 |
+| 17 | ERCOT daily peak load | 112 | 11,574 | – | 6 / 2 | −7.5 [−20.4, +5.4] | 4 |
+| – | Vercel open-weight share | 74 | 21,053 | not listed | 49 / 18 | −2.9 [−17.0, +9.9] | 7 |
+| – | State gas level (50) | 2,629 | 16,248 | not listed | 54 / 14 | −3.2 [−13.7, +3.9] | 7 |
+| – | Vercel lab shares (11) | 410 | 6,158 | not listed | 77 / 24 | −4.8 [−19.6, +10.9] | 6 |
+
+Events are all those settled in the window. For series with many markets, the
+calibration uses a sample.
+
+**What we learned about specific ideas:**
+
+- **SPR level:** the number may be predictable, but there was no tradable quote
+  in the second half of any of 24 weeks. Not worth pursuing at current
+  liquidity.
+- **State gas:** the old "above $X" series settled for the last time in
+  mid-November. Their replacements, on the daily *change*, can still be open
+  after AAA's stated 3 AM ET update. But they trade about 260 contracts a day
+  per state, and in the two states checked the final-hour quotes were
+  mostly near 7c bid / 96c ask.
+- **Zillow:** all 100 tradable quotes were on strikes that settled NO, but all
+  in one month, so this is one event. In three of the
+  five markets checked (Hoboken, Los Angeles, New York) the price collapsed on 2026-12-12, four days before Zillow's stated monthly
+  update on the 16th, and Los Angeles moved hours before New York. Someone
+  probably found the data early. Worth watching, not a bias.
+- **Vercel:** in the six series checked, no new event has opened since
+  2026-12-14. Revisit if Kalshi lists them again; Vercel offers a free daily
+  CSV export.
+
+### Recommended next three
+
+These follow the ranking with two changes: the two TSA candidates are one
+project, and city rain is skipped. Rain depends on the forecast for the rest
+of the month, and public forecasts lost to the NYC temperature market
+(sections 5 and 6).
+
+1. **TSA counts, weekly and daily (KXTSAW, KXTSAD).** The best evidence base:
+   95 settled events and tradable late quotes on most dates. TSA says it
+   updates its page Monday to Friday by 9 a.m., so about four of the week's
+   seven days should be public when the weekly market closes on Sunday night. *Test:* does
+   a day-of-week and holiday model for the missing days beat the price?
+   *Risk:* it's an obvious model, and prices look fair so far.
+2. **OpenRouter token totals (KXTOKENUSE weekly, KXTOKENUSEM monthly).** The most
+   complete public data: daily totals by UTC day since 2025-01-01, and the
+   week's last UTC day ends 5 hours before trading does. *Test:* at the
+   Saturday snapshot, does the sum so far plus a simple forecast for the rest
+   beat the price? *First check:* that the API's totals reproduce Kalshi's settled
+   values. *Risks:* only 20 events, about 5,000 contracts a day, and no
+   tradable quotes in the last hour. The API needs an OpenRouter key.
+3. **ERCOT weekly power averages (KXERCOTHOUW, NORTHW, WESTW).** The settlement
+   number is a plain average of 15-minute prices ERCOT posts during the
+   week, so most of it can be calculated before the close. *Test:* at the three-quarter
+   point, compare the average so far plus a range for the remaining hours
+   with the price. *Risk:* liquidity. Only 10 late tradable quotes in 9 weeks,
+   so it may be predictable but not tradable.
+
+**Runner-up:** Treasury cash balance. Daily statements cover all but the last
+business day, but most weeks traded under 10,000 contracts and books were
+often empty.
+
+Each needs the same gate as before: fix the model and rules first, and run a
+trading backtest only if the model beats the market's own price.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -500,6 +656,8 @@ market):
 5. **Gas information:** what tells the daily market AAA's next value during
    the day before? A model would need that, or something equally fresh, to
    compete.
+6. **Scouting picks (section 10):** does public data beat the price for TSA,
+   OpenRouter or ERCOT, at a time when the market can still be traded?
 
 ## Reproducing
 
@@ -522,6 +680,13 @@ python -m kalshi_weather.gas_model
 
 # Locked forward test: downloads newly settled markets, then reports
 python -m kalshi_weather.gas_leads --download
+
+# Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
+# data/series_scan and data/scout to start a new window)
+python -m kalshi_weather.series_scan --days 183
+python -m kalshi_weather.series_report
+python -m kalshi_weather.scout_calibration --download
+python -m kalshi_weather.scout_rank
 ```
 
 The input CSVs come from `history.py`, `forecasts.py` and
