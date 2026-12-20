@@ -2,8 +2,8 @@
 
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
-NWS lookup. Numbers were last reproduced on 2026-12-18 (section 10:
-2026-12-19) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
+10 to 12: 2026-12-19) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -41,8 +41,11 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (section 10:
   weeks, but its own previous daily change predicts it better.
 - **Scouting all 18,226 Kalshi series (section 10): no established edge in the
   20 best candidates.** Most have few quotes tight enough to trade, and every
-  apparent bias on tradable quotes rests on 5 or fewer settlement dates. Next to
-  dig into: TSA counts, OpenRouter token totals, ERCOT weekly power prices.
+  apparent bias on tradable quotes rests on 5 or fewer settlement dates.
+- **TSA passenger counts: a simple model loses to the price at all 18 snapshots
+  (section 12).** Of the three scouting picks, OpenRouter and ERCOT are still untested.
+- **Zillow's numbers get out early (section 11).** Metro values were in a press
+  release 9 days before the data files. The next one is expected January 6.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -599,10 +602,8 @@ calibration uses a sample.
   per state, and in the two states checked the final-hour quotes were
   mostly near 7c bid / 96c ask.
 - **Zillow:** all 100 tradable quotes were on strikes that settled NO, but all
-  in one month, so this is one event. In three of the
-  five markets checked (Hoboken, Los Angeles, New York) the price collapsed on 2026-12-12, four days before Zillow's stated monthly
-  update on the 16th, and Los Angeles moved hours before New York. Someone
-  probably found the data early. Worth watching, not a bias.
+  in one month, so this is one event. Prices moved well before Zillow's monthly
+  data update. Section 11 has the timeline.
 - **Vercel:** in the six series checked, no new event has opened since
   2026-12-14. Revisit if Kalshi lists them again; Vercel offers a free daily
   CSV export.
@@ -641,6 +642,91 @@ often empty.
 Each needs the same gate as before: fix the model and rules first, and run a
 trading backtest only if the model beats the market's own price.
 
+## 11. When do Zillow's numbers get out? (`zillow_logger.py`)
+
+Checked 2026-12-19, on the one month we have: the November 2026 values, 167
+settled markets in 16 series.
+
+| When (ET) | What happened |
+|---|---|
+| Dec 7, 8:00 AM | Zillow's press release gives the November national value and a table of about 50 metros |
+| Dec 7 to 11 | 23 hourly price moves of 15c or more on tight quotes, against 1 in the two weeks before |
+| Dec 12, midnight to 8 AM | 10 such moves in 7 series. 398,000 contracts that day, about 9 times the average of the five days before |
+| Dec 15, about 9:10 PM | Timestamp on the public CSV files |
+| Dec 16 | Zillow's stated monthly update |
+| Dec 17, about 8 AM | Markets closed |
+
+**What was published on the night of Dec 11 to 12 is unknown.** The home-values pages on
+zillow.com are the main suspect, because they show city-level values and Kalshi's
+contract terms name them as a source. We have no evidence of when they changed.
+
+**Where the December numbers could appear before January 16:**
+
+| Place | Status | Limits |
+|---|---|---|
+| [Zillow press releases](https://zillow.mediaroom.com/press-releases) and the market report on Zillow Research | **Confirmed early.** Next one "expected" January 6. The last four came out Sep 8, Oct 6, Nov 5 and Dec 7 | Metro areas, all home types, not seasonally adjusted. Kalshi's markets use *cities* (or the US) and one home type, so this is a strong hint, not the settlement number |
+| Home-values pages on zillow.com (city pages, "Data through ...") | **Suspected**, December 12 | They refuse automated requests, so check by hand |
+| CSV files on `files.zillowstatic.com` (city, single-family) | **Confirmed slightly early:** the evening of the 15th | Only the latest timestamp is visible; an earlier upload can't be ruled out |
+| Zillow's data API (Bridge) | Possible, untested | Needs approved access; only "updated monthly" is stated |
+| Zillow's home value forecast post | Possible, date not checked | Mostly national and metro |
+| News rewrites of the press release | One day later (Dec 8) | National value only in the one checked |
+| FRED | **Not early:** December 17 | National only |
+
+**Price recording:** `zillow_logger.py` has saved quotes and full order books for every
+open Zillow-settled market (702 on the first run) every 15 minutes since 2026-12-19. It runs as the
+task `KalshiWeatherZillowLogger` and writes to `data/live/zillow`, which the hourly backup covers.
+It records only while the laptop is awake and logged in, so check `runs.csv` for gaps.
+The window that matters is **January 6 to 17**.
+
+## 12. TSA model vs. the market (`tsa_model.py`)
+
+**Result: the model loses to the market price at every snapshot. Both gates
+fail, so no trading backtest was run.**
+
+**Model:** a day's count is forecast from the same weekday last week and the
+matching day last year, with holidays matched to holidays. The weekly average
+combines counts already public with forecasts for the rest. Probabilities come
+from the model's own past errors. Nothing is fitted to prices. The full rules are in the
+file's docstring, which was locked by SHA-256 (`data/tsa/lock.json`) before any
+price was compared with a result. The only earlier look was at 2023 forecast error,
+before the test window, and nothing was tuned.
+
+**Data:** TSA's daily counts, and every settled market from January 2024 to
+2026-12-17: 153 weekly and 70 daily events. Main set: spread of 10c or less.
+Positive differences mean the model is worse.
+
+| Market | Snapshots | Contracts | Weeks | Market Brier | Model minus market, Brier | Model minus market, log loss |
+|---|---|---|---|---|---|---|
+| Weekly (KXTSAW) | 14: 1 PM and 9 PM ET, Mon to Sun | 19,148 | 153 | 0.050 | +0.017 [+0.007, +0.030] | +0.067 [+0.020, +0.141] |
+| Daily (KXTSAD) | 4: 1, 5 and 9 PM, then 6 AM | 1,998 | 11 | 0.052 | +0.026 [+0.010, +0.040] | +0.081 [+0.023, +0.142] |
+
+- **Every one of the 18 snapshots favours the market** on both scores. For 12 of
+  the 18, the Brier interval excludes zero.
+- **The gap is widest late in the week,** when most of the answer is public:
+  +0.005 on Monday afternoon, +0.025 on Sunday night.
+- **Using only last week or only last year** also loses.
+- **It loses in all three years,** and in holiday and normal weeks alike.
+
+Checks made after seeing the result:
+
+- **Where they disagree by 10c or more, the market is right.** Weekly, model higher:
+  market 24%, model 48%, settled YES 24%. Model lower: market 75%, model 50%,
+  settled YES 71%, which is about a point below the bid, before fees.
+- **The model adds little to the price.** Giving it 10% or 20% weight improves
+  Brier by at most 0.0006, and every interval includes zero.
+- **A few weeks matter a lot, but don't explain it.** The week ending
+  2025-01-12 is 21% of the weekly loss. Without the 8 worst weeks (a choice that favours
+  the model) it still loses by 0.008 [+0.002, +0.015].
+
+Caveats: the model assumes each count is known at noon on the next working
+day, or when Kalshi first settled on it if later, so traders sometimes had it hours
+sooner. TSA has since revised some older counts, and the model
+sees today's version. The daily market has only 11 weeks of history.
+
+**Conclusion:** drop the simple TSA idea. Beating this price needs something the
+market lacks, such as live flight cancellations or airline schedules, and
+traders may already use those.
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -656,8 +742,11 @@ trading backtest only if the model beats the market's own price.
 5. **Gas information:** what tells the daily market AAA's next value during
    the day before? A model would need that, or something equally fresh, to
    compete.
-6. **Scouting picks (section 10):** does public data beat the price for TSA,
-   OpenRouter or ERCOT, at a time when the market can still be traded?
+6. **Scouting picks (section 10):** does public data beat the price for
+   OpenRouter or ERCOT, at a time when the market can still be traded? (TSA: no,
+   section 12.)
+7. **Zillow (section 11):** how far does the January 6 press release pin down the
+   city values, and what comes out between then and January 16?
 
 ## Reproducing
 
@@ -680,6 +769,13 @@ python -m kalshi_weather.gas_model
 
 # Locked forward test: downloads newly settled markets, then reports
 python -m kalshi_weather.gas_leads --download
+
+# Zillow market recorder (one snapshot; scripts/install_zillow_logger_task.ps1 schedules it)
+python -m kalshi_weather.zillow_logger
+
+# TSA model (the locked file must not change; see data/tsa/lock.json)
+python -m kalshi_weather.tsa_model --download
+python -m kalshi_weather.tsa_model
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
