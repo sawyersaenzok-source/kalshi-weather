@@ -678,6 +678,32 @@ task `KalshiWeatherZillowLogger` and writes to `data/live/zillow`, which the hou
 It records only while the laptop is awake and logged in, so check `runs.csv` for gaps.
 The window that matters is **January 6 to 17**.
 
+**January 2027 release:** two scheduled tasks (`scripts/install_zillow_burst_task.ps1`), both
+rehearsed 2026-12-20:
+
+- **`zillow_burst.py`, 6 PM ET January 5 to noon January 6:** the same quotes and books every
+  minute, plus a check for the press release every 2 minutes. Output:
+  `data/live/zillow_burst/2027-01-06`. After a forced stop it was running again within 5 minutes.
+- **`zillow_sources.py`, 6 PM ET January 5 to noon January 18,** every 5 minutes:
+  - the header and timestamp of 20 Zillow ZHVI files for the markets' regions and home types. Any
+    change is logged with the time we first saw it, and that file's rows for the markets' regions are
+    saved.
+  - Bing News searches for Zillow home-value stories (GDELT too, but it usually refuses us).
+  Output: `data/live/zillow_sources/2027-01`.
+
+**Not covered:** zillow.com's home-value pages, the Zillow Research data page and its blog all refuse
+automated requests (HTTP 403), and Google News forbids them. Check those by hand.
+
+**Timing to keep in mind:** in December the press release (Dec 7) came *before* the big price move
+(Dec 12). The move fell between the release and the data files (Dec 15 to 16), so it probably
+reflects city-level numbers appearing somewhere in between. In January the same gap would be
+around January 7 to 15, which only the 15-minute recorder and the source watch cover.
+
+- **Publication time:** use the time PR Newswire prints on the release (to the minute). Our own
+  first sighting can be later, because the pages we read are cached: up to about 2 minutes on PR
+  Newswire's full list, 10 on Zillow's feed and over 25 on PR Newswire's Zillow page.
+- **Expect about 8:00 AM ET:** the December 7 report was stamped 8:00.
+
 ## 12. TSA model vs. the market (`tsa_model.py`)
 
 **Result: the model loses to the market price at every snapshot. Both gates
@@ -772,6 +798,10 @@ python -m kalshi_weather.gas_leads --download
 
 # Zillow market recorder (one snapshot; scripts/install_zillow_logger_task.ps1 schedules it)
 python -m kalshi_weather.zillow_logger
+
+# One-minute Zillow recording and press-release watch (times are ET)
+python -m kalshi_weather.zillow_burst --from 2027-01-05T18:00 --until 2027-01-06T12:00
+python -m kalshi_weather.zillow_sources --from 2027-01-05T18:00 --until 2027-01-18T12:00
 
 # TSA model (the locked file must not change; see data/tsa/lock.json)
 python -m kalshi_weather.tsa_model --download
