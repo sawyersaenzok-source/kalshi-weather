@@ -85,6 +85,8 @@ pytest
 - Secrets and settings go in `.env` (gitignored), loaded with `python-dotenv`.
 - Runtime data and logs go in `data/` / `logs/` (gitignored).
 - Tests must not hit live APIs. Use recorded or fixture responses.
+- Solo repo: commit straight to `main` (no feature branch needed). Still commit or push only
+  when asked.
 
 ## Live logger
 
