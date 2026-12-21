@@ -94,3 +94,35 @@ def test_logistic_recovers_signal():
         y.append(int((i * 7919 % 1000) / 1000 < p))
     b = fit_logistic(X, y)
     assert 0.8 < b[1] < 2.5
+
+
+from kalshi_weather.earnings_8k import count_word, exhibit_url, html_to_text, pick_release  # noqa: E402
+
+
+def test_word_forms_follow_kalshi_rules():
+    t = ("Tariffs rose. The tariff's effect; pro-tariff views. Supertariff no. Cloud-based AI, "
+         "artificial intelligence. Immigration up; immigrant's view. Companies and a company.")
+    assert count_word("tariff", t) == 3            # plural, possessive, hyphenated; not fused
+    assert count_word("cloud", t) == 1             # hyphenated compound counts
+    assert count_word("ai", t) == 1                # expanded form doesn't count
+    assert count_word("immigrant", t) == 1         # "Immigration" doesn't count
+    assert count_word("company", t) == 2           # y -> ies plural
+    assert count_word("vr/virtual reality", "We love virtual  reality.") == 1
+    assert count_word("veterans", "a veteran") == 0  # plural word: singular doesn't count
+
+
+def test_exhibit_and_release_pick():
+    idx = ('<tr><td>1</td><td>8-K</td><td><a href="/ix?doc=/Archives/edgar/data/1/a/x8k.htm">x8k.htm</a></td>'
+           '<td>8-K</td></tr><tr><td>2</td><td>PRESS RELEASE</td><td><a href="/Archives/edgar/data/1/a/ex991.htm">'
+           'ex991.htm</a></td><td>EX-99.1</td></tr><tr><td>3</td><td></td><td><a href="/Archives/edgar/data/1/a/'
+           'ex992.htm">ex992.htm</a></td><td>EX-99.2</td></tr>')
+    assert exhibit_url(idx) == "/Archives/edgar/data/1/a/ex991.htm"
+    assert html_to_text("<p>A&amp;B&nbsp;<b>c</b></p>") == "A&B c"
+    start = 1_000_000
+    fs = [{"items": "2.02,9.01", "acceptance": start - 1800, "accession": "a"},
+          {"items": "2.02,9.01", "acceptance": start - 5 * 86400, "accession": "old"},
+          {"items": "5.02", "acceptance": start - 60, "accession": "other"}]
+    assert pick_release(fs, start)[0]["accession"] == "a"
+    late = [{"items": "2.02", "acceptance": start + 600, "accession": "late"}]
+    assert pick_release(late, start) == (None, "8-K after call start")
+    assert pick_release([], start) == (None, "no 2.02 8-K")

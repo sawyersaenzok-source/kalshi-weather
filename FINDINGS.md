@@ -3,7 +3,7 @@
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
 NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
-10 to 12: 2026-12-19; sections 13 to 15: 2026-12-20) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -57,8 +57,12 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
   On tradable quotes before 535 calls, YES settled about 5 points below the ask. Buying NO
   at the bid netted +0.4c to +0.6c per contract after fees, with intervals that include zero.
   It made +2.2c to +2.9c in the first half of the dates and −1.1c to −2.0c in the second.
-  "It was said last quarter" adds nothing to the price. A transcript source needs your
-  decision before Gate 1.
+  "It was said last quarter" adds nothing to the price. Makers who sold YES earned +3.5c per
+  contract overall, but lost about 2c on calls since late June (section 16).
+- **Earnings press releases are the best lead there (section 17).** Words missing from the 8-K
+  release settle YES less often than priced. Buying NO on them 5 minutes after the release
+  netted +3.0c [+1.1, +4.9] on fresh quotes, but only +1.1c [−1.3, +3.8] since July. The rule was picked after
+  seeing results, so it needs the Gate 2 forward test (proposed, not locked).
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -1173,6 +1177,8 @@ base rates will be slightly off, especially for alternatives, counts and compoun
 
 ### Proposed plan (nothing locked yet)
 
+*Superseded for Gate 2: section 17 has the current proposal.*
+
 1. **Gate 1, for you to decide:** whether to sign up for a free Alpha Vantage key. If yes:
    first a check with no trading content. For 20 settled Kalshi calls, does the transcript's
    word count (counted under Kalshi's rules above) agree with Kalshi's result? Pass if 95% or
@@ -1189,6 +1195,169 @@ base rates will be slightly off, especially for alternatives, counts and compoun
 3. **Gate 2b, only if Gate 1 passes:** a base-rate model (share of a company's past
    transcripts containing the word, under Kalshi's rules). It needs a lower Brier score than
    the H-1 price on January calls before any trading rule, as in sections 5, 8 and 12.
+
+## 16. Earnings mentions, Check A: did makers who sold YES make money? (`earnings_trades.py`)
+
+Run 2026-12-20. Kalshi's public trade history only. Settings were fixed in the file's
+docstring before any trade was downloaded.
+
+**Setup:** every public trade in the 7,304 markets of section 15: 887,000 fills before the
+call start, 599,000 of them with a YES-buying taker. A fill where the taker bought YES means a resting order sold YES at `yes_price`.
+That maker earns `yes_price − settled YES` per contract. Block trades are excluded. Results are
+weighted by contracts, and intervals resample whole calls.
+
+**Maker fees:** all 232 series have `fee_type` "quadratic". In Kalshi's API schema that's the
+general fee table with no maker section; `quadratic_with_maker_fees` would add maker fees at
+0.25× the taker rate. No earnings series has a recorded fee change (the log starts 2025-10).
+Kalshi's fee schedule PDF was behind a bot check and couldn't be read. **Primary: no maker
+fee.** The table also shows a sensitivity case: 0.0175·P·(1−P) per contract.
+
+| Fills, group | Contracts | Calls | Avg price | Maker P&L, no fee [95% CI] | With 0.0175·P(1−P) [95% CI] |
+|---|---|---|---|---|---|
+| All before the call | 18.45 M | 535 | 55.1c | +3.47c [+1.18, +5.87] | +3.16c [+0.87, +5.56] |
+| … calls before 2026-06-25 | 10.30 M | 267 | 56.7c | +7.85c [+4.30, +11.43] | +7.53c [+3.98, +11.11] |
+| … calls from 2026-06-25 | 8.15 M | 268 | 53.0c | −2.06c [−4.28, +0.15] | −2.37c [−4.59, −0.16] |
+| … repeat words, early / late | 5.06 M / 4.44 M | 145 / 219 | | +8.22c / +1.87c [−1.18, +5.05] | +7.91c / +1.56c |
+| … new words, early / late | 1.91 M / 2.23 M | 125 / 188 | | +10.65c / **−9.17c** [−13.40, −4.13] | +10.32c / −9.49c |
+| … first call, early / late | 3.34 M / 1.48 M | 122 / 48 | | +5.68c / −3.15c [−8.20, +2.08] | +5.36c / −3.45c |
+| Last 24 h only | 12.04 M | 535 | 55.3c | +4.94c [+2.31, +7.62] | +4.63c [+2.00, +7.31] |
+| … late half | 4.62 M | 268 | 53.5c | +0.83c [−1.61, +3.13] | +0.53c [−1.91, +2.84] |
+| … repeat words, late half | 2.47 M | 219 | 51.1c | **+4.25c [+1.35, +7.11]** | +3.95c [+1.05, +6.81] |
+| … new words, late half | 1.27 M | 188 | 53.2c | −6.31c [−11.56, +0.09] | −6.62c [−11.86, −0.21] |
+| Mirror: makers selling NO to NO-buyers, all | 9.29 M | 535 | 57.4c | −5.48c [−7.88, −3.24] | −5.78c |
+
+By price (all pre-call fills, no fee): from 60c to 90c, makers made +5.8c to +7.2c, with
+intervals above zero. Below 60c it was +0.9c to +3.3c, with intervals including zero.
+
+- **Makers on the YES-selling side made money overall, all of it in the early half.** Since
+  late June 2026 the same fills lose about 2c. This matches section 15: the overpricing has
+  faded.
+- **New topical words have flipped.** Early on, makers selling YES on them made +10.7c.
+  Recently they lose 9.2c, meaning YES buyers on new words are now *right*. That's the
+  opposite of a "sell YES on everything" rule.
+- **Repeat words in the last 24 hours are the one cell still positive in the late half:**
+  +4.25c [+1.35, +7.11] over 219 calls. It's one cell out of about 40 looked at, so it's a lead, not a
+  result.
+- **The mirror confirms the direction:** makers who sold NO lost 5.5c, in both halves.
+
+**Rough depth (trades, not the book):** 18.45 million contracts were bought by YES-takers
+before calls, about 2,500 per market. By YES price: 0.5 M at 0–10c, 1.5–2.4 M in each 10c
+bucket from 10c to 100c (most at 50–70c). Fill sizes: median 9 contracts, 90th percentile 79,
+99th 313. So a typical fill is small, but there's flow at every price.
+
+**Caveat:** this is what existing makers earned on the orders that filled. A newcomer joins
+the back of the queue and gets filled less often. Fills also come more readily when the taker
+knows something (adverse selection), so a newcomer's fills would probably be worse than these
+averages.
+
+## 17. Earnings mentions, Check B: is the word in the 8-K press release? (`earnings_8k.py`)
+
+Run 2026-12-20. SEC EDGAR (at most 5 requests a second) and Kalshi 1-minute candles. Every
+setting in the file's docstring was fixed before the first SEC request. Anything added after
+the main result is marked post hoc.
+
+**Setup:** for each call, the latest 8-K with Item 2.02 that SEC accepted in the 4 days before
+the call, and its EX-99.1 text. A word is "in the release" if it matches under Kalshi's
+word-form rules, the required number of times. The price is the midpoint of the last 1-minute
+candle at or before acceptance + 5 minutes (at most 60 minutes old, spread ≤10c).
+
+- **Coverage:** 474 of 535 calls have a release. Skipped: 11 whose 8-K was accepted after the
+  call started; 39 with no matching 8-K (mostly foreign filers); 11 whose Kalshi company label
+  isn't a ticker in SEC's list (COINBASE, ADOBE, ROKU and others). JPM and GS (2 calls) are
+  missing only because SEC's recent-filings list is cut short for heavy filers.
+- **Scored:** 5,466 quotes in 466 calls; the word was in the release for 1,829. Another 976
+  words had no tight quote, and 68 had their snapshot after the call start.
+- **Timing:** the 8-K is accepted a median 55 minutes before the call (10th to 90th
+  percentile 22 to 170). Acceptance times were checked against the filing pages.
+
+### Main result
+
+| Set | In release: mid → settled YES (gap [95% CI]) | Not in release: mid → settled YES (gap [95% CI]) | Brier, price + release minus price [95% CI] |
+|---|---|---|---|
+| All | 70.8 → 73.1% (+2.2 [+0.4, +4.1]) | 46.7 → 40.9% (−5.8 [−7.2, −4.4]) | **−0.0024 [−0.0043, −0.0006]** |
+| Calls before 2026-07-01 | 72.3 → 74.1% (+1.8 [−0.7, +4.2]) | 49.5 → 42.2% (−7.3 [−9.4, −5.1]) | −0.0034 [−0.0066, −0.0001] |
+| Calls from 2026-07-01 | 69.2 → 71.9% (+2.7 [−0.1, +5.4]) | 44.4 → 39.8% (−4.6 [−6.6, −2.7]) | +0.0002 [−0.0025, +0.0033] |
+
+Market Brier: 0.155. Each half's walk-forward fit uses that half only, as set in advance.
+
+- **The pre-set test passes on all calls and in the early half, not in the late half.** The
+  gain is small: about 1.5% of the market's Brier score.
+- **The market underreacts to the release.** Words in it settle YES slightly more often than
+  priced; words missing from it settle YES clearly less often. The release's coefficient is
+  about the same in both halves (+0.53 and +0.50 in log-odds).
+
+### Post hoc: is it the release, and does it survive costs?
+
+The blend also has an intercept, which corrects the YES overpricing of section 15 with no help
+from the release. So we compared it with a price-only refit. These fits use all earlier calls.
+
+| Brier difference [95% CI] | All | Before 2026-07-01 | From 2026-07-01 |
+|---|---|---|---|
+| Price-only refit minus market | −0.0012 [−0.0025, +0.0003] | −0.0023 [−0.0048, +0.0001] | −0.0002 [−0.0016, +0.0013] |
+| With release minus price-only refit | −0.0013 [−0.0025, −0.0000] | −0.0011 [−0.0031, +0.0008] | −0.0014 [−0.0030, +0.0002] |
+
+Net P&L per contract, in cents, after the taker fee, 1 contract at the quote (mid 10–90c):
+
+| Rule at acceptance + 5 min | All | Before 2026-07-01 | From 2026-07-01 |
+|---|---|---|---|
+| NO, word absent | +3.6 [+1.9, +5.3] | +5.1 [+2.6, +7.6] | +2.2 [−0.1, +4.6] |
+| … quote newer than the release | +3.1 [+1.1, +5.1] | +5.3 [+2.3, +8.3] | +1.4 [−1.3, +4.0] |
+| … **and no count words (proposed Gate 2 primary)** | **+3.0 [+1.1, +4.9]** | +5.3 [+2.3, +8.3] | **+1.1 [−1.3, +3.8]** |
+| NO, word absent, repeat words | +4.3 [+2.0, +6.6] | +5.6 [+1.8, +9.4] | +3.5 [+0.7, +6.4] |
+| NO, word absent, new words | +0.1 [−3.4, +3.6] | +5.3 [−0.5, +10.5] | −3.5 [−8.2, +1.2] |
+| NO, word absent, first call | +4.8 [+1.5, +8.2] | +4.4 [+0.2, +8.7] | +5.9 [−0.1, +11.0] (34 calls) |
+| YES, word present | −0.7 [−3.2, +1.8] | −1.8 [−5.2, +1.6] | +0.5 [−3.2, +4.0] |
+| NO, word present | −5.6 [−8.1, −3.1] | −4.6 [−8.0, −1.3] | −6.6 [−10.1, −3.0] |
+
+- **About half the gain is the release and half is the general YES overpricing.** The release
+  part is about the same size in both halves, but its interval only just excludes zero overall
+  and includes zero in each half.
+- **"NO if the word is absent" is the best lead in this market family.** It beats buying NO on
+  everything (+0.4c to +0.6c, section 15), and buying NO on words that *are* in the release
+  loses 5.6c. But it has faded, and its late half can't be told from zero.
+- **Buying YES on words in the release doesn't pay for the spread and fee.**
+- **About 20% of these quotes are older than the release.** Requiring a newer one costs the
+  late half 0.8c, so part of the +2.2c may not have been available.
+
+**Caveats:** the P&L rules were picked after seeing the results, from about 30 cells here and
+about 40 in Check A. Depth is unknown (a typical fill is 9 contracts, section 16). Press
+releases often reach news wires before the 8-K, so faster traders may already have acted.
+
+### Proposed final Gate 2 rules (NOT locked; lock by 2027-01-08)
+
+This replaces the Gate 2 proposal in section 15. Everything can be scored afterwards from
+EDGAR and Kalshi's candles, so nothing has to run during the season.
+
+**Primary (one rule, decides pass or fail):**
+
+- *Trade:* buy 1 NO at 1 − bid on each word that is **not** in the 8-K's EX-99.1.
+- *Release and matching:* exactly as in Check B. No release before the call means no trade.
+- *Quote:* the last 1-minute candle at or before acceptance + 5 minutes. It must end after the
+  acceptance time and before the call starts. Mid 10–90c, spread ≤10c.
+- *Words:* all types except count words ("2+ times" and up).
+- *Pass:* mean net P&L per contract, after the taker fee, has a 95% interval above zero
+  (2,000 resamples of whole calls).
+- *Window:* calls from 2027-01-12 to 2027-05-31, **scored once, after it ends**. If fewer than
+  200 calls have a trade, extend to 2027-08-31 and score then. No early looks at the result.
+
+**Why not January alone:** the interval was ±2.6c on 225 late-half calls, so it would be about
+±4c on 100 calls. If the true edge is 3c, January alone would pass about 3 times in 10, and
+200 to 225 calls about 6 in 10. If the edge is the late half's 1.1c, even the longer window
+passes only about 1 time in 7. A fail would therefore mean "not shown", not "no edge".
+
+**Secondary (reported, can't turn a fail into a pass):**
+
+1. The primary rule on repeat words only (history: +4.0c [+1.4, +6.5]; late half +2.4c
+   [−0.5, +5.3]).
+2. The section 15 rule: buy NO on every tradable quote 1 hour before the call.
+3. Brier score: price plus release minus price-only refit, both fitted on calls before
+   2027-01-12 and frozen.
+4. Makers' P&L from selling YES on repeat words in the last 24 hours (Check A's lead).
+
+**Watch only:** count words, reported separately with no pass rule. New topical words are
+also listed separately, because their sign flipped in the late half.
+
+**Gate 1 (transcripts) hasn't run:** there's no Alpha Vantage key yet. Gate 2 doesn't need it.
 
 ## Open questions
 
@@ -1214,9 +1383,9 @@ base rates will be slightly off, especially for alternatives, counts and compoun
    values? This needs a key. (ERCOT is parked too.)
 9. **GPU compute (section 13):** when do the markets return, and in what form? Does the
    early-snapshot momentum lead survive outside the 2026 rally?
-10. **Earnings mentions (section 15):** is the YES overpricing gone, as the late half
-    suggests (Gate 2)? Do past transcripts give base rates the price lacks (Gate 1, needs a
-    source decision)?
+10. **Earnings mentions (sections 15 to 17):** does buying NO on words absent from the press
+    release hold up in a forward test (Gate 2, to be locked by 2027-01-08)? Do past
+    transcripts give base rates the price lacks (Gate 1, waiting for an Alpha Vantage key)?
 
 ## Reproducing
 
@@ -1259,6 +1428,10 @@ python -m kalshi_weather.gpu_watch   # daily relaunch check (scripts/install_gpu
 # Earnings-call mention markets (download about 35 minutes; finished series are skipped)
 python -m kalshi_weather.earnings_history
 python -m kalshi_weather.earnings_analysis
+python -m kalshi_weather.earnings_trades --download   # Check A (about 75 minutes)
+python -m kalshi_weather.earnings_8k --download       # Check B (needs SEC_USER_AGENT in .env)
+python -m kalshi_weather.earnings_8k --posthoc        # Check B breakdown
+python -m kalshi_weather.earnings_av                  # Gate 1 (needs ALPHAVANTAGE_API_KEY in .env)
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
