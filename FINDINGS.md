@@ -3,7 +3,7 @@
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
 NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
-10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20; section 18: 2026-12-21) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -62,7 +62,11 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
 - **Earnings press releases are the best lead there (section 17).** Words missing from the 8-K
   release settle YES less often than priced. Buying NO on them 5 minutes after the release
   netted +3.0c [+1.1, +4.9] on fresh quotes, but only +1.1c [−1.3, +3.8] since July. The rule was picked after
-  seeing results, so it needs the Gate 2 forward test (proposed, not locked).
+  seeing results, so it's in a locked forward test (Gate 2): calls from 2027-01-12 to
+  05-31, scored once in June 2027.
+- **Only the earnings edges faded in 2026 (section 18).** They went at about the same time for old
+  and newly listed companies, so it's the calendar rather than company age. The gas leads didn't
+  fade. Across families, our data can't separate age from calendar.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -1177,7 +1181,7 @@ base rates will be slightly off, especially for alternatives, counts and compoun
 
 ### Proposed plan (nothing locked yet)
 
-*Superseded for Gate 2: section 17 has the current proposal.*
+*Superseded for Gate 2: section 17 has the locked rules.*
 
 1. **Gate 1, for you to decide:** whether to sign up for a free Alpha Vantage key. If yes:
    first a check with no trading content. For 20 settled Kalshi calls, does the transcript's
@@ -1302,7 +1306,7 @@ Net P&L per contract, in cents, after the taker fee, 1 contract at the quote (mi
 |---|---|---|---|
 | NO, word absent | +3.6 [+1.9, +5.3] | +5.1 [+2.6, +7.6] | +2.2 [−0.1, +4.6] |
 | … quote newer than the release | +3.1 [+1.1, +5.1] | +5.3 [+2.3, +8.3] | +1.4 [−1.3, +4.0] |
-| … **and no count words (proposed Gate 2 primary)** | **+3.0 [+1.1, +4.9]** | +5.3 [+2.3, +8.3] | **+1.1 [−1.3, +3.8]** |
+| … **and no count words (the Gate 2 primary)** | **+3.0 [+1.1, +4.9]** | +5.3 [+2.3, +8.3] | **+1.1 [−1.3, +3.8]** |
 | NO, word absent, repeat words | +4.3 [+2.0, +6.6] | +5.6 [+1.8, +9.4] | +3.5 [+0.7, +6.4] |
 | NO, word absent, new words | +0.1 [−3.4, +3.6] | +5.3 [−0.5, +10.5] | −3.5 [−8.2, +1.2] |
 | NO, word absent, first call | +4.8 [+1.5, +8.2] | +4.4 [+0.2, +8.7] | +5.9 [−0.1, +11.0] (34 calls) |
@@ -1323,41 +1327,130 @@ Net P&L per contract, in cents, after the taker fee, 1 contract at the quote (mi
 about 40 in Check A. Depth is unknown (a typical fill is 9 contracts, section 16). Press
 releases often reach news wires before the 8-K, so faster traders may already have acted.
 
-### Proposed final Gate 2 rules (NOT locked; lock by 2027-01-08)
+### Gate 2: LOCKED 2026-12-21 (`earnings_gate2.py`)
 
-This replaces the Gate 2 proposal in section 15. Everything can be scored afterwards from
-EDGAR and Kalshi's candles, so nothing has to run during the season.
+This replaces the Gate 2 proposal in section 15. The rules are in the script's docstring. The
+SHA-256 of the script and the five modules it relies on are in
+`kalshi_weather/earnings_gate2_lock.json` (`earnings_gate2.py`: `8386e2dae73fdb00…`), and
+scoring refuses to run if any of them changed. Everything is scored afterwards from EDGAR and
+Kalshi's candles, so nothing has to run during the season.
 
 **Primary (one rule, decides pass or fail):**
 
 - *Trade:* buy 1 NO at 1 − bid on each word that is **not** in the 8-K's EX-99.1.
 - *Release and matching:* exactly as in Check B. No release before the call means no trade.
 - *Quote:* the last 1-minute candle at or before acceptance + 5 minutes. It must end after the
-  acceptance time and before the call starts. Mid 10–90c, spread ≤10c.
+  acceptance time, and acceptance + 5 minutes must be before the call starts. Mid 10–90c,
+  spread ≤10c.
 - *Words:* all types except count words ("2+ times" and up).
 - *Pass:* mean net P&L per contract, after the taker fee, has a 95% interval above zero
-  (2,000 resamples of whole calls).
-- *Window:* calls from 2027-01-12 to 2027-05-31, **scored once, after it ends**. If fewer than
-  200 calls have a trade, extend to 2027-08-31 and score then. No early looks at the result.
+  (2,000 resamples of whole calls). Otherwise it fails.
+- *Calls:* 2027-01-12 to 2027-05-31 (UTC start date).
+- *Scored once, in June 2027.* With fewer than 200 calls that have a trade, the verdict is "not
+  enough data": neither a pass nor a fail, with no extension.
 
-**Why not January alone:** the interval was ±2.6c on 225 late-half calls, so it would be about
-±4c on 100 calls. If the true edge is 3c, January alone would pass about 3 times in 10, and
-200 to 225 calls about 6 in 10. If the edge is the late half's 1.1c, even the longer window
-passes only about 1 time in 7. A fail would therefore mean "not shown", not "no edge".
-
-**Secondary (reported, can't turn a fail into a pass):**
+**Secondary (reported, can't change the verdict):**
 
 1. The primary rule on repeat words only (history: +4.0c [+1.4, +6.5]; late half +2.4c
    [−0.5, +5.3]).
 2. The section 15 rule: buy NO on every tradable quote 1 hour before the call.
-3. Brier score: price plus release minus price-only refit, both fitted on calls before
-   2027-01-12 and frozen.
+3. Brier score: price plus release minus price-only refit. Both fits are frozen in the script,
+   from all 5,466 Check B quotes (calls through 2026-12-18).
 4. Makers' P&L from selling YES on repeat words in the last 24 hours (Check A's lead).
 
-**Watch only:** count words, reported separately with no pass rule. New topical words are
-also listed separately, because their sign flipped in the late half.
+**Watch only, no pass rule:** count words, and new topical words (their sign flipped in the late
+half).
+
+**February progress report:** `--progress` shows how many calls, releases and trades there are.
+It shows no P&L or settlement rates, and can't pass or fail anything.
+
+**What to expect:** if the true edge is 3c, 200 to 225 calls would pass about 6 times in 10. If it's
+the late half's 1.1c, about 1 time in 7. A fail means "not shown", not "no edge".
 
 **Gate 1 (transcripts) hasn't run:** there's no Alpha Vantage key yet. Gate 2 doesn't need it.
+
+## 18. Did edges fade with market age or with the calendar? (`edge_age.py`)
+
+Run 2026-12-21 on saved data only (24 weather cities, AAA gas, the scouting census sample,
+earnings mentions, TSA). The settings were committed before the first result (`a0a81a6`), with
+only cell counts seen. GPU markets are left out.
+
+**Question:** did edges vanish a few months after a series or company first listed (*novelty*),
+or did they vanish everywhere in 2026 (*calendar*)?
+
+**Method:** the edge is midpoint minus settled YES on tradable quotes, in cents, before fees.
+Units (companies, cities, series) are young for their first 120 days, then old. Early means before
+2026-07-01. The deciding number is **D = old units early − young units late**. If the calendar did
+it, old units still had the edge before July and newly listed ones never got it (D > 0). If novelty
+did it, D < 0. A verdict needs D's 95% interval to exclude zero both by call or date and by week. A
+cell needs at least 20 calls or dates.
+
+### The premise holds only for earnings
+
+Each known edge, before and from 2026-07-01 (cents, net of the taker fee unless noted):
+
+| Edge | Before | From July | Faded? |
+|---|---|---|---|
+| Earnings, NO 1 hour before the call | +2.2 [+0.3, +4.0] | −0.9 [−2.7, +0.9] | Yes |
+| Earnings Check A, makers selling YES (no fee) | +7.8 [+4.2, +11.2] | −2.1 [−4.2, +0.3] | Yes |
+| Earnings Check B rule | +5.3 [+2.4, +8.2] | +1.1 [−1.5, +3.8] | Yes, mostly |
+| Gas lead 1, daily 22:00 | +4.0 [−1.9, +8.8] | +9.2 [+4.0, +13.5] | No |
+| Gas lead 2, weekly Thursday | +12.9 [−3.7, +28.5] | +13.8 [+2.2, +26.1] | No |
+| Weather NYC, NO on asks under 10c | −0.1 [−1.4, +1.2] | +0.8 [−0.3, +1.7] | Never an edge after fees |
+| TSA, NO on tradable quotes | −2.7 [−8.3, +3.0] | −1.3 [−10.7, +8.5] | Never an edge |
+| Census, NO on tradable quotes | no data | +2.9 [−5.6, +11.4] | Can't tell |
+
+The gas leads were picked using this whole period, so their size is flattering, but they show no
+fade. Their locked test (section 9) decides whether they're real. AAA gas's early fade (section 7) was in wide spreads and
+overall tight quotes, not in the leads.
+
+### Age or calendar?
+
+| Family | Young, early | Old, early | Young, late | Old, late | D [95% CI] | Verdict |
+|---|---|---|---|---|---|---|
+| **Earnings** | +4.7 (162 calls) | **+7.5** (106) | **+3.0** (83) | +1.2 (181) | **+4.5 [+0.3, +8.8]**; by week [+0.7, +8.8] | **Calendar** |
+| Weather | none | +0.1 (77 dates) | −0.3 (98) | −0.3 (169) | +0.4 [−1.7, +2.6] | Can't tell (no edge to lose) |
+| TSA | none | +0.8 (112) | +1.1 (63) | +3.6 (24) | −0.2 [−11.9, +10.8] | Can't tell |
+| Gas | +3.5 (91) | too few (15) | +13.1 (22) | +3.0 (152) | – | Can't be tested |
+| Census | none | none | +6.3 (174) | too few (9) | – | Can't be tested |
+| Across weather, TSA and earnings | | | | | +1.5 [−2.5, +5.6] | **Can't tell** |
+
+- **Within earnings, it's the calendar, not the company's age.** Companies already listed for four
+  months or more had the *biggest* gap before July (+7.5c), and lost it after (+1.2c): a drop of
+  6.2c [+2.6, +9.7]. At the same date, young and old companies don't differ measurably (−2.8c
+  early, +1.7c late, both intervals include zero).
+- **A regression with both agrees:** −1.6c [−2.4, −0.6] per 90 calendar days, and +0.2c
+  [−0.6, +0.9] per 90 days of company age.
+- **Check A's makers agree more strongly:** D = +15.3c [+9.3, +20.9]. Check B's rule leans the
+  same way (+4.1c), but its interval includes zero [−2.0, +10.5].
+- **It isn't bulletproof.** With "young" set to 90 days, D is +3.0 [−1.7, +7.3]. With the cut
+  moved to August 1 it's +3.9 [−0.4, +7.9]. With 180 days or June 1 it holds.
+- **Across families, our data can't tell.** Only earnings has a clear fade. Weather and TSA had
+  nothing to lose on tradable quotes; gas and the census lack old markets before July.
+- **There's no sign that all of Kalshi got efficient in 2026.** Under-10c YES asks were still
+  1.2 to 4.5 points too high in old gas, weather and TSA markets after July, and the gas leads
+  didn't fade.
+- **One result points the other way:** on under-10c asks, TSA's D is −1.7 [−2.3, −1.2]
+  ("novelty"). But it compares the weekly market with the new daily one, so it could just be a
+  different product. The weekly gap also grew after July, so it isn't a fade.
+
+**What "calendar" means here:** something that hit all companies' earnings markets at about the
+same time. It could be the *market type* maturing (earnings mentions first listed in early 2025),
+better traders arriving, or more liquidity. With one family showing the fade, we can't separate
+those: a family's own age and the calendar move together.
+
+**Limits:**
+
+- Listing dates come from our saved data. Cities, TSA and older gas series were already listing when
+  it starts, so their true ages are unknown and quotes that might be young were dropped.
+- Companies listed later may differ from those listed first. Age, date and listing date are tied
+  together, so no split can rule that out.
+- The weather and TSA comparisons pit one old series against different new ones (NYC against four
+  small cities; weekly against daily TSA).
+
+**For Gate 2:** a new company joining the list shouldn't bring the edge back. Under Check B's rule,
+old companies from July netted −0.2c [−3.3, +2.8] and young ones +4.6c [−0.2, +9.1], but that split is
+one of many and doesn't change the locked rules.
 
 ## Open questions
 
@@ -1384,7 +1477,7 @@ also listed separately, because their sign flipped in the late half.
 9. **GPU compute (section 13):** when do the markets return, and in what form? Does the
    early-snapshot momentum lead survive outside the 2026 rally?
 10. **Earnings mentions (sections 15 to 17):** does buying NO on words absent from the press
-    release hold up in a forward test (Gate 2, to be locked by 2027-01-08)? Do past
+    release hold up in the locked forward test (Gate 2, scored in June 2027)? Do past
     transcripts give base rates the price lacks (Gate 1, waiting for an Alpha Vantage key)?
 
 ## Reproducing
@@ -1431,7 +1524,11 @@ python -m kalshi_weather.earnings_analysis
 python -m kalshi_weather.earnings_trades --download   # Check A (about 75 minutes)
 python -m kalshi_weather.earnings_8k --download       # Check B (needs SEC_USER_AGENT in .env)
 python -m kalshi_weather.earnings_8k --posthoc        # Check B breakdown
+python -m kalshi_weather.earnings_gate2 --verify      # Gate 2, locked: --progress in February, --score once in June 2027
 python -m kalshi_weather.earnings_av                  # Gate 1 (needs ALPHAVANTAGE_API_KEY in .env)
+
+# Market age vs calendar (saved data only, about 30 seconds)
+python -m kalshi_weather.edge_age
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)

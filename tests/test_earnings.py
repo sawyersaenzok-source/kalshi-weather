@@ -126,3 +126,37 @@ def test_exhibit_and_release_pick():
     late = [{"items": "2.02", "acceptance": start + 600, "accession": "late"}]
     assert pick_release(late, start) == (None, "8-K after call start")
     assert pick_release([], start) == (None, "no 2.02 8-K")
+
+
+# --------------------------------------------------------------- Gate 2 lock
+
+def test_gate2_rule_verdict_and_lock():
+    from kalshi_weather import earnings_gate2 as g
+
+    base = {"event": "E", "date": "2027-02-01", "in_release": 0, "after_release": True, "mid": 0.5, "bid": 0.48,
+            "win": 0, "n_min": 1, "type": "repeat"}
+    assert len(g.rule_quotes([base])) == 1
+    for change in ({"date": "2027-01-11"}, {"date": "2027-06-01"}, {"in_release": 1}, {"after_release": False},
+                   {"mid": 0.95}):
+        assert g.rule_quotes([{**base, **change}]) == []
+    assert abs(g.no_pnl(base) - (0.48 - 0.0175)) < 1e-9          # fee 0.07*.52*.48 = .017472 -> .0175
+    assert abs(g.no_pnl({**base, "win": 1}) - (0.48 - 1 - 0.0175)) < 1e-9
+    assert g.verdict({"events": 199, "lo": 0.01}) == "NOT ENOUGH DATA"
+    assert g.verdict({"events": 200, "lo": 0.01}) == "PASS"
+    assert g.verdict({"events": 200, "lo": -0.01}) == "FAIL"
+    # one win and one loss across calls, count and new words kept out of the primary
+    rows = [{**base, "event": "A"}, {**base, "event": "B", "win": 1}, {**base, "event": "C", "n_min": 3}]
+    res = g.evaluate([], rows, {})
+    assert res["primary"]["n"] == 2 and res["watch"]["count words"]["n"] == 1 and res["verdict"] == "NOT ENOUGH DATA"
+    assert g.changed_files() == []
+
+
+def test_gate2_refuses_to_score_early(monkeypatch, tmp_path):
+    from kalshi_weather import earnings_gate2 as g
+
+    monkeypatch.setattr(g, "OUT", tmp_path)
+    monkeypatch.setattr(g, "SCORE_FROM", g.date(2999, 6, 1))
+    monkeypatch.setattr(g, "fetch", lambda *a, **k: (_ for _ in ()).throw(AssertionError("downloaded")))
+    assert g.main(["--score"]) == 1
+    (tmp_path / "result.json").write_text("{}")
+    assert g.main(["--score"]) == 1
