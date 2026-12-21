@@ -3,7 +3,7 @@
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
 NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
-10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20; section 18: 2026-12-21) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20; sections 18 and 19: 2026-12-21) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -67,6 +67,11 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
 - **Only the earnings edges faded in 2026 (section 18).** They went at about the same time for old
   and newly listed companies, so it's the calendar rather than company age. The gas leads didn't
   fade. Across families, our data can't separate age from calendar.
+- **Other mention markets (section 19): only White House press briefings show an edge after
+  fees.** Buying NO an hour before netted +9.1c [+5.5, +13.0] over 31 briefings. Only 4 of those
+  were since July, and one briefing market is open now. YES is overpriced against the ask in most families, but fees and
+  spread take it. Most families have been shelved since mid-November. News shows and business
+  events faded; whether that follows age or the calendar is still unsettled.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -1452,6 +1457,149 @@ those: a family's own age and the calendar move together.
 old companies from July netted −0.2c [−3.3, +2.8] and young ones +4.6c [−0.2, +9.1], but that split is
 one of many and doesn't change the locked rules.
 
+## 19. Mention markets other than earnings: Gate 0 (`mention_history.py`, `mention_analysis.py`)
+
+Run 2026-12-21. Kalshi data only, paper only, no transcripts collected. The settings are in
+`mention_analysis.py`'s docstring. Its hash was stored at 16:20 UTC, before any candle was read
+(`data/mentions/settings_frozen.json`), and still matched when the results were run. Checks added
+later are marked post hoc (`mention_posthoc.py`).
+
+### What exists
+
+278 series, 258 of them with settled markets: 80,713 markets in 3,849 events. That includes 13,697
+parlays, which the calibration leaves out along with count, duration and topic contracts. Spreads are
+medians on two-sided quotes at the main snapshot. The full list is `data/mentions/series_census.csv`.
+
+| Family | Series | Events | Settled markets | First listed – last settled | Volume | Spread | Now |
+|---|---|---|---|---|---|---|---|
+| Trump events | 21 | 421 | 11,504 | 2025-01-29 – 2026-12-18 | 377M | 2c | Active, none open today |
+| Trump, "says X before a date" | 9 | 94 | 2,701 | 2025-02-21 – 2026-12-03 | 108M | 5c | Active, none open today |
+| Press briefings | 2 | 67 | 1,605 | 2025-01-31 – 2026-12-16 | 27M | 2c | Active, 1 event open |
+| Fed | 10 | 58 | 1,336 | 2025-01-29 – 2026-12-09 | 26M | 2c | Active, none open today |
+| Business (not earnings) | 45 | 89 | 1,394 | 2025-05-14 – 2026-12-03 | 9M | 6c | Only Nvidia / Jensen Huang lately |
+| Other politicians | 82 | 1,278 | 30,338 | 2024-12-19 – 2026-11-19 | 219M | 7c | Looks shelved |
+| News TV | 22 | 459 | 6,441 | 2025-10-07 – 2026-11-15 | 68M | 7c | Looks shelved |
+| Sports | 31 | 1,143 | 21,752 | 2025-02-08 – 2026-10-27 | 347M | 3c | Looks shelved |
+| Entertainment | 36 | 240 | 3,642 | 2025-02-28 – 2026-08-08 | 68M | 4c | Looks shelved |
+
+- "Active" means something settled in the last 30 days. "Looks shelved" means nothing did and nothing
+  is open; we found no announcement. Only 8 series settled anything in those 30 days.
+- Events peaked at 429 in March 2026 and fell to 73 in November.
+
+### Is YES overpriced?
+
+A fixed random sample of 4 words per event (6 for Trump events; all words for press briefings, Fed
+and Trump "before a date"). Tradable = midpoint 10–90c, spread 10c or less, as in section 15. The
+main snapshot is 1 hour before the start (24 hours after opening for "before a date"). Cents per contract.
+
+| Family | Quotes | Events | YES gap to the ask | NO net of fees [95%] | NO net, 24 h before |
+|---|---|---|---|---|---|
+| All | 10,858 | 2,760 | −4.9 [−5.8, −4.0] | −0.2 [−1.1, +0.8] | +0.6 [−0.8, +1.9] |
+| **Press briefings** | 726 | 31 | −13.8 [−17.7, −10.3] | **+9.1 [+5.5, +13.0]** | +7.7 [+3.7, +11.5] |
+| Entertainment | 460 | 163 | −8.4 [−12.1, −4.7] | +3.2 [−0.5, +6.9] | +5.4 [+0.6, +9.9] |
+| News TV | 1,051 | 373 | −8.1 [−10.9, −5.3] | +2.4 [−0.4, +5.2] | +5.9 [−1.5, +13.4] |
+| Fed | 682 | 46 | −5.2 [−9.3, −1.1] | +1.1 [−3.1, +5.2] | +3.2 [−0.9, +6.9] |
+| Trump events | 1,484 | 320 | −4.4 [−7.2, −1.6] | −0.4 [−3.2, +2.4] | −2.9 [−7.7, +2.4] |
+| Sports | 3,022 | 1,007 | −3.1 [−4.8, −1.4] | −1.3 [−3.0, +0.3] | −3.0 [−5.0, −0.8] |
+| Business | 191 | 64 | −3.8 [−10.6, +2.8] | −2.0 [−8.6, +4.7] | +2.2 [−6.3, +10.4] |
+| Other politicians | 1,808 | 669 | −3.4 [−5.6, −1.1] | −2.3 [−4.6, −0.0] | +0.4 [−3.2, +4.0] |
+| Trump, before a date | 1,434 | 87 | −3.1 [−5.7, −0.5] | −2.9 [−5.5, −0.1] | +0.1 [−4.7, +4.5] |
+
+All families together, by midpoint:
+
+| Midpoint | 10–20c | 20–30c | 30–40c | 40–50c | 50–60c | 60–70c | 70–80c | 80–90c |
+|---|---|---|---|---|---|---|---|---|
+| YES gap | −4.8 | −6.0 | −5.5 | −6.8 | −8.7 | −2.8 | −2.5 | −2.7 |
+| NO net | +0.5 | +1.2 | +0.3 | +1.1 | +3.0 | −2.6 | −2.7 | −2.0 |
+
+- **YES is overpriced in every price bucket, but the spread and fee take it.** Only 50–60c NO clears
+  zero (+3.0 [+0.1, +5.7]), one of eight buckets and only just.
+- **Press briefings are the exception**, and the only family whose 99.5% interval (for nine families)
+  clears zero: [+4.0, +14.7]. NO came out ahead in all eight buckets.
+- **Early vs late, NO net at the main snapshot.** All: +0.1 before July, −1.0 since. News TV:
+  +6.2 [+1.9, +10.4], then +0.1. Entertainment: +4.0 [+0.2, +7.9], then −4.3 (19 events). Fed:
+  +4.2, then −4.6. Press briefings: +8.5 in the first half of their events, +9.6 in the second.
+
+**Press briefings, post hoc.** NO was ahead in 25 of 31 events. Without the best three it's
++7.2 [+4.2, +10.1]; on spreads of 3c or less, +10.1 [+6.0, +14.7]. In the best one (2026-01-20)
+all 22 words settled NO, so part of the edge may be the rules (only the press secretary speaking officially
+counts), not word frequency. The weak points:
+
+- 27 of the 31 events are from before July. The four since netted −0.9, +13.1, −31.5 (2 words)
+  and +3.4.
+- Volume fell from 1–2M contracts per briefing in spring to 13,000–300,000 since July.
+- Depth is unknown. The start time is Kalshi's milestone, which could have been revised after the
+  event; the 24-hour snapshot is less exposed to that and also shows the edge.
+
+### Did each family fade, and when?
+
+Midpoint minus settled YES (section 18's measure, before fees), before and from 2026-07-01:
+
+| Family | Launch | Before | From July | Change [95%] | Verdict |
+|---|---|---|---|---|---|
+| Earnings (reference) | 2025-03-12 | +5.9 | +1.7 | +4.2 [+1.7, +6.7] | Faded |
+| News TV | 2025-10-07 | +10.6 | +3.7 | +6.9 [+0.9, +12.5] | Faded |
+| Business | 2025-06-09 | +11.7 | −6.8 | +18.5 [+4.7, +32.0] | Faded (38 and 29 events) |
+| Sports | 2025-09-26 | +1.2 | +0.7 | +0.5 [−4.5, +5.6] | Nothing to fade by July |
+| Other politicians | 2025-03-16 | +2.0 | +2.1 | −0.1 [−5.3, +5.2] | Nothing to fade |
+| Trump events | 2025-02-19 | +0.2 | +5.4 | −5.2 [−10.7, +0.3] | Nothing to fade |
+| Trump, before a date | 2025-05-31 | +0.1 | +3.2 | −3.2 [−8.5, +2.2] | Nothing to fade |
+| Press briefings, Fed, entertainment | | | | | Can't be tested (5, 18 and 19 events since July) |
+
+By quarter (events in brackets):
+
+| Family | 2025 Q4 | 2026 Q1 | 2026 Q2 | 2026 Q3 | 2026 Q4 |
+|---|---|---|---|---|---|
+| Earnings | +9.8 (56) | +4.6 (96) | +4.7 (90) | +2.8 (117) | +0.7 (147) |
+| News TV | +32.8 (10) | +9.6 (62) | +7.5 (84) | +5.4 (144) | +0.0 (74) |
+| Entertainment | +12.7 (59) | +5.8 (37) | +4.3 (62) | +0.9 (19) | – |
+| Sports | +8.3 (130) | +0.9 (378) | −0.6 (395) | +0.7 (115) | – |
+| Fed | +8.9 (12) | +7.5 (6) | +8.2 (9) | −0.9 (9) | −1.6 (9) |
+
+**Age or calendar? The preset rule says "calendar", but don't lean on it.**
+
+- The rule pooled the families launched 90+ days after earnings, at ages when earnings hadn't faded
+  yet. Sports and news TV qualified: +3.7 [+0.0, +7.4], by week [+0.3, +8.0]. That barely clears
+  zero, and it's nearly all news TV.
+- **July isn't special (post hoc).** Those families shrink at every cut from January to July, and
+  were already fading before July: +5.4 [+1.2, +9.3] at an April cut using pre-July data only.
+- What the data does show: **they didn't fade on earnings' timetable.** At 240–360 days old,
+  earnings still had +6.7, against +4.8 for news TV, +3.9 for entertainment and −3.1 for sports.
+- That fits the calendar, and it also fits newer families fading faster at their own pace. The three
+  late families launched within three months of each other, so their age and the date move together.
+- Section 18's test inside each family (young vs old series) can't tell either: D = +1.8 [−2.9, +6.7].
+- It wasn't everything at once: Trump and other politicians had no clear gap before July to lose.
+
+### Transcript archives: terms only
+
+Terms read 2026-12-21; nothing was collected. Kalshi settles on video first, so any transcript is a proxy.
+
+| Source | Covers | Terms | Use? |
+|---|---|---|---|
+| Federal Reserve | Press conferences, speeches | Public domain, may be copied and distributed; cite the Board | **Yes** |
+| govinfo (API, free key) | Presidential documents, hearings | Government documents generally free to reprint; third-party material excepted | **Yes**, but coverage of unscripted remarks not checked |
+| Supreme Court | Oral arguments | Posted the same day; no reuse restriction found | Probably |
+| ECB | Press conferences | Free with citation | Probably |
+| whitehouse.gov | Briefings, Trump remarks | Government material isn't copyrighted, but news reports say most transcripts were removed in May 2025 | Legal, but mostly missing |
+| American Presidency Project | Presidents, some briefings | One copy for personal home use | No bulk use without permission |
+| GDELT | TV news | Datasets free with citation; TV terms not described there | Check further |
+| C-SPAN | Political events | Search result only: non-commercial video use; transcripts not addressed | Unclear |
+| YouTube, Fox News | Most speakers | Automated access barred | No |
+| Internet Archive TV, Rev, Roll Call/Factba.se, CNN, State Department | Various | Terms pages wouldn't load | Unknown |
+
+So the Fed is the one family with a clean, free archive. Press briefings, the family with the edge, have
+no confirmed one. We found no clean source for sports, entertainment or most politicians.
+
+### What this means
+
+- Nothing here is ready to trade. Press briefings are the one lead: a big gap on few events, thin
+  lately. The next step would be a locked forward test, but at about 5 events in six months it would
+  take a long time to score.
+- **Limits:** hourly best quotes only, no depth. Words in one event move together, so events are the
+  real sample size. Before about September 2025 most events have no scheduled start; those use the busiest hour
+  as an estimate, for the 24-hour snapshot only (within 3 hours of the true start 94% of the time where
+  we could check).
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -1479,6 +1627,8 @@ one of many and doesn't change the locked rules.
 10. **Earnings mentions (sections 15 to 17):** does buying NO on words absent from the press
     release hold up in the locked forward test (Gate 2, scored in June 2027)? Do past
     transcripts give base rates the price lacks (Gate 1, waiting for an Alpha Vantage key)?
+11. **Press-briefing mentions (section 19):** does the NO edge hold on new briefings, how many
+    contracts can be filled, and is there a usable transcript source?
 
 ## Reproducing
 
@@ -1529,6 +1679,12 @@ python -m kalshi_weather.earnings_av                  # Gate 1 (needs ALPHAVANTA
 
 # Market age vs calendar (saved data only, about 30 seconds)
 python -m kalshi_weather.edge_age
+
+# Other mention markets (metadata about 8 minutes, candles about 80; finished series are skipped)
+python -m kalshi_weather.mention_history --meta
+python -m kalshi_weather.mention_history --candles
+python -m kalshi_weather.mention_analysis             # frozen settings, about 4 minutes
+python -m kalshi_weather.mention_posthoc              # checks added after the results
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
