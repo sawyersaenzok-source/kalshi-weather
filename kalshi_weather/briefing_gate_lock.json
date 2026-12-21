@@ -1,0 +1,11 @@
+{
+ "locked_at_utc": "2026-12-21T22:02:23+00:00",
+ "rule": "FINDINGS.md section 19, Gate 3: NO at the bid 1 hour before each press briefing, first 25 qualifying briefings settled 2026-12-22 to 2027-12-31",
+ "sha256": {
+  "briefing_gate.py": "6c6f776121dc12b2473ab34ebb902d3aa8a5c7fde2fff2f24263c88c5976247f",
+  "mention_analysis.py": "3ad511ae05fb237c11a0509dc9660b8d72690e5f330465de5d833a9840adec4a",
+  "mention_history.py": "d37a24d485e7da0f388f1b34d4fa6795b68fc7c79fac640a8ac183da03d92658",
+  "earnings_analysis.py": "72a6ceddc607200ea5a886e1cfb0520944b43f17246308951067b4776f1a2172",
+  "scout_calibration.py": "ec4a9399ec8fddfa186dacb4aedce5b46ddb80682371f65463febb25fbb9c1b1"
+ }
+}

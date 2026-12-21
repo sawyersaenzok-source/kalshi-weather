@@ -68,7 +68,8 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
   and newly listed companies, so it's the calendar rather than company age. The gas leads didn't
   fade. Across families, our data can't separate age from calendar.
 - **Other mention markets (section 19): only White House press briefings show an edge after
-  fees.** Buying NO an hour before netted +9.1c [+5.5, +13.0] over 31 briefings. Only 4 of those
+  fees.** Buying NO an hour before netted +9.1c [+5.5, +13.0] over 31 briefings. A locked forward test
+  (Gate 3) needs 25 new briefings by the end of 2027; at the recent pace that's unlikely. Only 4 of those
   were since July, and one briefing market is open now. YES is overpriced against the ask in most families, but fees and
   spread take it. Most families have been shelved since mid-November. News shows and business
   events faded; whether that follows age or the calendar is still unsettled.
@@ -1590,11 +1591,79 @@ Terms read 2026-12-21; nothing was collected. Kalshi settles on video first, so 
 So the Fed is the one family with a clean, free archive. Press briefings, the family with the edge, have
 no confirmed one. We found no clean source for sports, entertainment or most politicians.
 
+### Gate 3: LOCKED 2026-12-21 (`briefing_gate.py`)
+
+The frozen Gate 0 rule, run forward: buy 1 NO at the bid 1 hour before each press briefing, on every
+tradable quote, net of fees. The lock (`briefing_gate_lock.json`, 22:02 UTC) holds the SHA-256 of
+`briefing_gate.py` and the four files that define the rule (`mention_analysis.py`, `mention_history.py`,
+`earnings_analysis.py`, `scout_calibration.py`). `--progress` and `--score` refuse to run if any of them
+changed. Gate 2's files were not edited.
+
+- **Counts:** briefings whose milestone start and settlement both fall from 2026-12-22 to 2027-12-31, with at
+  least one tradable quote. Only markets whose rules name a press-secretary briefing count, so a series
+  renamed later still counts and Leavitt's other speeches don't. (Gate 0 counted one of those by mistake:
+  her RNC speech on 2026-09-11, 2 words, −31.5c. Leaving it out only helps Gate 0's result.)
+- **Size: the first 25 such briefings.** Resampling the 31 Gate 0 briefings, with every word shifted so the
+  true edge is 5c, 25 briefings pass about 71% of the time (24: 70.5%, 23: 67%, 26: 74%). With a true edge of
+  zero, about 3% pass.
+- **Verdict:** PASS if the 95% interval (2,000 resamples of whole briefings) is above zero, else FAIL.
+  `--score` refuses until 25 have settled or it's 2027-12-31. Fewer than 25 by then: NOT ENOUGH DATA, no
+  extension. Scored once. Secondary, reported only: the same briefings 24 hours before, and the 99.5%
+  interval.
+- **Likely timing: past the deadline.** Since July only 3 briefings would have qualified (July 16 and 23,
+  October 13), about one every two months. None has happened since October 13, and the open event has no
+  scheduled start yet. At that pace 25 takes about four years, and 2027 would yield about 6. From
+  January to April 2026 Kalshi listed about 3 a month; at that pace it would take about 8 months.
+  NOT ENOUGH DATA is the most likely outcome unless listings pick up.
+- The download path was checked before the lock, read-only, on July–December briefings: it reproduced
+  Gate 0's per-briefing results exactly (−0.9, +13.1, +3.4c).
+
+### Proposed, not installed or locked: do new series start out mispriced? (`young_series.py`)
+
+**Existing data (exploratory, saved data only).** The first 90 days of each series across 10 families
+with 5 or more such series (459 series: census, earnings companies, and the mention families). Cents per
+contract on tradable quotes:
+
+| Rule | Across families, equal weight [95%, resampling families] | Families above zero |
+|---|---|---|
+| Midpoint − settled YES (no costs) | **+4.0 [+1.4, +6.5]** | **8 of 10** |
+| R1: NO at the bid, net of fees | +0.3 [−2.6, +2.8] | 5 of 10 |
+| R2: NO when the YES ask is under 10c | −1.7 [−4.9, +1.1] | 3 of 8 |
+| R3: YES at the ask, net of fees | −7.8 [−10.2, −5.3] | 0 of 10 |
+
+- **The general finding is that young series price YES too high at the midpoint, not that any
+  trade pays.** That holds in 8 of 10 families, with news TV, entertainment and earnings strongest.
+  Other politicians and Trump "before a date" go the other way. Once the spread and fee are paid, NO
+  breaks even on average. The longshot rule doesn't carry over from weather and gas.
+- So the rule to lock is the **midpoint gap**, which answers the question asked (are new types
+  mispriced?). NO's net P&L would be reported alongside as the trading check. A test of NO's P&L alone
+  would need about 1,400 new series to detect 1c.
+- **Caveat:** 7 of the 10 families are mention markets. The census is the only broad sample (102 series:
+  +6.6, interval [−4.9, +17.7]).
+
+**Proposed design.**
+
+1. **Watcher** (daily Windows task, read-only, public endpoints, like the live logger): fetch `GET /series`,
+   save the list, and flag any ticker never seen before. For each new one, record its first market's
+   `open_time`, category and contract-terms file. The first run only sets the baseline. A series whose first
+   market opened more than 7 days before it was first seen counts as old.
+2. **Locked rule**, per new series: markets whose events end within 90 days of the first listing, up to 30
+   events evenly spaced; the census snapshots (halfway, 3/4 of the way and 1 hour before each event's end);
+   tradable quotes (midpoint 10–90c, spread 10c or less, bid above 0). Leave out parlays.
+3. **Measure:** midpoint − settled YES, per quote; 95% interval from resampling whole series. PASS if above
+   zero. Report alongside: NO net of fees, YES net of fees, by category, and for series with a contract-terms
+   file never seen before (truly new types, likely few).
+4. **Size: 200 new series with a tradable quote.** At the spread seen in our 459 series, that gives about 80%
+   power for a true 3c gap (155 for 70%), against +3.5c [+2.2, +4.9] observed when weighting by series. A 2c
+   gap would need about 350 to 440.
+5. **Timing is unknown:** we have no record of when Kalshi lists new series. The watcher's first month gives
+   the rate. Set the deadline once that's known, but before any quote from a new series is scored.
+
 ### What this means
 
 - Nothing here is ready to trade. Press briefings are the one lead: a big gap on few events, thin
-  lately. The next step would be a locked forward test, but at about 5 events in six months it would
-  take a long time to score.
+  lately. It's now in a locked forward test (Gate 3, below), which will probably take longer than its
+  deadline allows.
 - **Limits:** hourly best quotes only, no depth. Words in one event move together, so events are the
   real sample size. Before about September 2025 most events have no scheduled start; those use the busiest hour
   as an estimate, for the 24-hour snapshot only (within 3 hours of the true start 94% of the time where
@@ -1627,8 +1696,10 @@ no confirmed one. We found no clean source for sports, entertainment or most pol
 10. **Earnings mentions (sections 15 to 17):** does buying NO on words absent from the press
     release hold up in the locked forward test (Gate 2, scored in June 2027)? Do past
     transcripts give base rates the price lacks (Gate 1, waiting for an Alpha Vantage key)?
-11. **Press-briefing mentions (section 19):** does the NO edge hold on new briefings, how many
-    contracts can be filled, and is there a usable transcript source?
+11. **Press-briefing mentions (section 19):** does the NO edge hold in Gate 3 (25 briefings, by
+    2027-12-31), how many contracts can be filled, and is there a usable transcript source?
+12. **New series (section 19, proposed):** do brand-new series start with YES priced too high? Needs the
+    watcher, a lock, and about 200 new series.
 
 ## Reproducing
 
@@ -1685,6 +1756,8 @@ python -m kalshi_weather.mention_history --meta
 python -m kalshi_weather.mention_history --candles
 python -m kalshi_weather.mention_analysis             # frozen settings, about 4 minutes
 python -m kalshi_weather.mention_posthoc              # checks added after the results
+python -m kalshi_weather.briefing_gate --verify       # Gate 3, locked: --progress any time, --score at 25 briefings or 2027-12-31
+python -m kalshi_weather.young_series                 # first 90 days of each series, exploratory (about 30 seconds)
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
