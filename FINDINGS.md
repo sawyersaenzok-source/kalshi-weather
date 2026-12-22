@@ -3,7 +3,7 @@
 Paper analysis only: no orders were placed. Every result below is scored
 against Kalshi's own settlement (`result`, `expiration_value`), not our own
 NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
-10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20; sections 18 and 19: 2026-12-21) from the CSVs in `data/` (gitignored). The commands are listed at the end.
+10 to 12: 2026-12-19; sections 13 to 17: 2026-12-20; sections 18 to 20: 2026-12-21) from the CSVs in `data/` (gitignored). The commands are listed at the end.
 
 ## Bottom line
 
@@ -73,6 +73,10 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
   were since July, and one briefing market is open now. YES is overpriced against the ask in most families, but fees and
   spread take it. Most families have been shelved since mid-November. News shows and business
   events faded; whether that follows age or the calendar is still unsettled.
+- **Makers since July (section 20): no family-wide maker rule makes money.** Selling YES or selling
+  longshots is about break-even in weather, gas, TSA, the census and mentions, and fee type barely matters
+  (one maker-fee series). The one consistent cell: weather makers buying YES above 90c made about 1.5c a
+  contract on 120 of 129 days, on small fills.
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -1641,23 +1645,31 @@ contract on tradable quotes:
 - **Caveat:** 7 of the 10 families are mention markets. The census is the only broad sample (102 series:
   +6.6, interval [−4.9, +17.7]).
 
-**Proposed design.**
+**Corrected measure, 2026-12-21: not installed** (`novelty_size.py`, saved data only). A positive gap in
+new series proves nothing on its own, because established series have one too. So the measure became
+each new series' first-90-day gap minus the gap in established series (listed 120+ days, as in section
+18) of the same family over the same 90 days. If the family has fewer than 20 such quotes, all families
+are used instead (88 of 406 series). Equal weight per new series, fixed before the numbers were seen.
+The interval resamples groups of series launched in the same family and month, because those share a
+comparison.
 
-1. **Watcher** (daily Windows task, read-only, public endpoints, like the live logger): fetch `GET /series`,
-   save the list, and flag any ticker never seen before. For each new one, record its first market's
-   `open_time`, category and contract-terms file. The first run only sets the baseline. A series whose first
-   market opened more than 7 days before it was first seen counts as old.
-2. **Locked rule**, per new series: markets whose events end within 90 days of the first listing, up to 30
-   events evenly spaced; the census snapshots (halfway, 3/4 of the way and 1 hour before each event's end);
-   tradable quotes (midpoint 10–90c, spread 10c or less, bid above 0). Leave out parlays.
-3. **Measure:** midpoint − settled YES, per quote; 95% interval from resampling whole series. PASS if above
-   zero. Report alongside: NO net of fees, YES net of fees, by category, and for series with a contract-terms
-   file never seen before (truly new types, likely few).
-4. **Size: 200 new series with a tradable quote.** At the spread seen in our 459 series, that gives about 80%
-   power for a true 3c gap (155 for 70%), against +3.5c [+2.2, +4.9] observed when weighting by series. A 2c
-   gap would need about 350 to 440.
-5. **Timing is unknown:** we have no record of when Kalshi lists new series. The watcher's first month gives
-   the rate. Set the deadline once that's known, but before any quote from a new series is scored.
+| Family | New series | New gap | Established gap | Difference |
+|---|---|---|---|---|
+| Earnings (companies) | 152 | +6.1 | +6.0 | +0.2 |
+| Census | 66 | +11.6 | +16.0 | −4.4 |
+| Other politicians | 49 | +2.5 | +4.4 | −1.9 |
+| Business | 36 | +1.0 | +3.6 | −2.6 |
+| Entertainment | 25 | +11.2 | +6.1 | +5.1 |
+| Sports | 23 | +7.7 | +4.4 | +3.4 |
+| News TV | 22 | +13.5 | +5.3 | +8.2 |
+| **All, equal weight** | **406** | | | **−0.5 [−3.4, +2.1]** |
+
+- **No novelty premium.** New series are no more mispriced than established series at the same dates.
+  This matches section 18's "calendar, not age".
+- **Too many series needed:** 713 new series for 80% power at a true 3c difference (560 for 70%), and about
+  400 only at 4c. That's over the ~400 limit, so the watcher wasn't installed and nothing was locked.
+- A quote-weighted version would need fewer (321 at 3c), but it wasn't the measure fixed in advance, and
+  its estimate is −1.8c [−3.8, −0.1], which points away from novelty.
 
 ### What this means
 
@@ -1668,6 +1680,81 @@ contract on tradable quotes:
   real sample size. Before about September 2025 most events have no scheduled start; those use the busiest hour
   as an estimate, for the 24-hour snapshot only (within 3 hours of the true start 94% of the time where
   we could check).
+
+## 20. Check A across families: do makers selling YES, or selling longshots, still make money? (`maker_check.py`)
+
+Run 2026-12-21. Kalshi's public trade history only, for markets with event dates from 2026-07-01 to
+2026-12-20. Settings were frozen in `data/maker_check/settings_frozen.json` (2026-12-21T23:12:57Z,
+file hash) before any trade was downloaded; the report confirms the file still matches.
+
+**Setup:** a seeded sample of whole events, up to 1,500 markets per family: weather (24 high-temperature
+series), AAA gas (3), TSA (2), the scouting census minus TSA (83 series), and the mention markets of
+section 19 (71). Fills are public non-block trades from listing until close (mentions: until the scheduled
+start). A YES-buying taker means a resting order sold YES; that maker earns `yes_price − settled YES`.
+"Longshot-sellers" are makers who sold whichever side was priced under 10c. Each series' fee type and
+recorded fee changes were applied by date, rounded up to $0.0001 per fill. Results are weighted by
+contracts. Intervals resample days (weather, gas, TSA), candidate days (census) or events (mentions).
+
+**Fees:** 182 of the 183 series are `quadratic` (no maker fee). The one exception is monthly gas
+(`KXAAAGASM`, `quadratic_with_maker_fees` ×1). Fees cost makers 0.02c per contract on gas YES-sales and
+nothing elsewhere, so fee type doesn't change any conclusion below.
+
+| Family | Fills | YES-sellers [95% CI] | Longshot-sellers [95% CI] | Mirror: NO-sellers |
+|---|---|---|---|---|
+| Weather | 0.95 M | +0.40c [−0.72, +1.32] | +0.67c [−0.29, +1.38] | +0.61c [−0.60, +2.02] |
+| Gas | 0.44 M | −0.20c [−3.36, +3.23] | −0.14c [−1.83, +1.50] | −1.76c [−4.69, +1.40] |
+| TSA | 0.02 M | +0.72c [−5.89, +7.10] | +0.20c [−3.66, +2.73] | −3.16c [−11.18, +4.68] |
+| Census | 0.06 M | +2.42c [−1.24, +5.73] | +1.24c [−0.37, +2.23] | **−5.01c [−9.31, −0.86]** |
+| Mentions | 0.33 M | −2.41c [−7.58, +3.17] | −0.49c [−3.88, +2.38] | +1.12c [−4.20, +4.53] |
+
+- **No family's headline rule makes money with an interval above zero.** Selling YES across the board
+  is roughly break-even everywhere since July; in mention markets it now loses about 2c, in line with
+  section 16's late-half earnings result (−2.1c).
+- **Selling longshots is about break-even too.** Weather comes closest (+0.67c), and splits into the two
+  sides below.
+- **Census YES is still overpriced, from the other side:** makers who sold NO (bought YES) lost 5.0c.
+  Selling YES there earned +2.4c, interval including zero.
+
+**Cells with intervals above zero, checked afterwards for concentration** (about 115 cells were
+computed, so about 6 would clear zero by chance):
+
+| Cell | Estimate [95% CI] | Without the 3 biggest days or events | Equal weight per cluster | Clusters positive |
+|---|---|---|---|---|
+| Weather, longshot NO sold (maker buys YES above 90c) | +1.34c [+0.49, +1.91] | +1.70c | +1.51c | 120 / 129 |
+| Weather, YES-sellers, Oct–Dec | +0.81c [+0.35, +1.14] | | | |
+| Weather, YES-sellers, >24 h before the end | +1.68c [+0.50, +2.76] | | | |
+| Mentions, longshot NO sold | +1.57c [+1.11, +2.21] | +2.00c | −0.99c | 69 / 74 |
+| Census, longshot-sellers, Jul–Sep | +1.80c [+0.49, +2.75] | | | |
+
+- **Weather near-certain brackets are the only broad one.** Makers who bought YES above 90c (selling the
+  sub-10c NO) made about 1.3–1.7c a contract, positive on 120 of 129 days, spread over LA, New York and
+  others (Miami negative). This is the same longshot bias as section 1, seen from the favourite's side.
+  Overall weather YES-sellers, equal-weighted by day, are −0.25c, so the YES-selling cells above lean on
+  big days.
+- **The mentions longshot cell is one series:** 83% of its contracts are `KXTRUMPSAY`, 79% fall on 3
+  events, and equal-weighted by event it's −1.0c.
+- Weather makers selling YES at 70–80c lost 10.3c [−15.4, −4.8]: favourites are underpriced there too.
+
+**Depth (trades, not the book):**
+
+| Family | Markets with fills | Contracts | Per market | Fill size median / p90 / p99 | Longshot contracts (fill median) |
+|---|---|---|---|---|---|
+| Weather | 1,494 | 21.8 M | 14,600 | 5 / 34 / 281 | 10.7 M (8) |
+| Gas | 1,466 | 40.6 M | 27,700 | 10 / 163 / 1,065 | 15.8 M (31) |
+| TSA | 772 | 0.60 M | 780 | 6 / 96 / 337 | 0.15 M (10) |
+| Census | 1,227 | 3.6 M | 2,900 | 9 / 109 / 1,000 | 0.85 M (19) |
+| Mentions | 1,480 | 13.7 M | 9,200 | 8 / 79 / 500 | 6.9 M (24) |
+
+About half of all contracts trade at a sold price under 10c or over 90c. In the weather near-certain cell,
+1.2 M contracts earned about $16,000 across the sample's 129 days: roughly $125 a day, shared by every
+maker in 1,450 markets.
+
+**Caveat:** as in section 16, this is what existing makers earned on orders that filled. A newcomer
+joins the back of the queue and is filled less often, and more often when the taker knows something.
+
+**What this means:** no maker rule clears zero across a family since July. The weather favourite side
+(buy YES above 90c as a maker) is the one consistent cell, about 1.5c on small fills; it's a lead for the
+live order-book logger to size, not a strategy.
 
 ## Open questions
 
@@ -1698,8 +1785,10 @@ contract on tradable quotes:
     transcripts give base rates the price lacks (Gate 1, waiting for an Alpha Vantage key)?
 11. **Press-briefing mentions (section 19):** does the NO edge hold in Gate 3 (25 briefings, by
     2027-12-31), how many contracts can be filled, and is there a usable transcript source?
-12. **New series (section 19, proposed):** do brand-new series start with YES priced too high? Needs the
-    watcher, a lock, and about 200 new series.
+12. **New series (section 19):** shelved. Measured against established series over the same dates, new series
+    show no extra mispricing in saved data, and a forward test would need about 700 of them.
+13. **Weather favourites (section 20):** can a maker resting YES bids above 90c on near-certain brackets
+    get filled often enough, and at what queue position? The live order-book logger can size this.
 
 ## Reproducing
 
@@ -1758,6 +1847,9 @@ python -m kalshi_weather.mention_analysis             # frozen settings, about 4
 python -m kalshi_weather.mention_posthoc              # checks added after the results
 python -m kalshi_weather.briefing_gate --verify       # Gate 3, locked: --progress any time, --score at 25 briefings or 2027-12-31
 python -m kalshi_weather.young_series                 # first 90 days of each series, exploratory (about 30 seconds)
+python -m kalshi_weather.novelty_size                 # new minus established series, sizing (about 30 seconds)
+python -m kalshi_weather.maker_check --download       # Check A across families: trades (about 75 minutes, polite)
+python -m kalshi_weather.maker_check                  # report (frozen settings, about 30 seconds)
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
