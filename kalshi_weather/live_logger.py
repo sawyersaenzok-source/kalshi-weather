@@ -20,6 +20,13 @@ and, per station, the rows of the latest NBM (NBS) run IEM has. IEM is asked
 at most once per --forecast-every minutes per station; between fetches the
 cached run is copied in and marked "cached".
 
+The Kalshi part is written to disk first, before IEM is asked, so a slow or
+unreachable IEM can't lose the order books if the scheduled task is stopped;
+the file is then rewritten with the forecasts added. IEM requests use short
+timeouts, and once a run has used FORECAST_BUDGET IEM isn't asked again in that
+run (the cached run is used, with the reason in its error). Both writes replace
+the file whole, so a stopped run never leaves half a file.
+
 One line per run is appended to data/live/runs.csv, so gaps (laptop asleep,
 network down) and errors are easy to spot. A failure in one series or station
 is recorded and the rest of the run carries on.
@@ -34,6 +41,7 @@ import csv
 import gzip
 import json
 import logging
+import os
 import re
 import sys
 from datetime import datetime, timedelta, timezone
@@ -49,6 +57,10 @@ SERIES = {"KXHIGHNY": "KNYC", "KXHIGHCHI": "KMDW", "KXHIGHDEN": "KDEN"}
 
 NBM_MODEL = "NBS"
 BOOK_BATCH = 50          # tickers per GET /markets/orderbooks request
+IEM_TIMEOUT = (10, 30)   # seconds to connect, to read
+IEM_RETRIES = 1
+IEM_RETRY_DELAY = 5.0
+FORECAST_BUDGET = timedelta(minutes=4)   # from run start; the task is stopped at 10
 RUNS_COLUMNS = [
     "run_started_utc", "run_finished_utc", "snapshot", "series_ok", "markets",
     "orderbooks", "forecasts_fetched", "forecasts_cached", "errors",
@@ -117,17 +129,21 @@ def latest_run(rows: list[dict]) -> tuple[str, list[dict]]:
 
 
 def get_forecast(iem: IEMClient, icao: str, cache_dir: Path, now: datetime,
-                 refresh: timedelta) -> dict:
+                 refresh: timedelta, skip_reason: str | None = None) -> dict:
     """Latest NBM run for a station: from IEM if the cache is stale, else the cache.
 
-    On a fetch error the cached run (if any) is returned with the error noted.
+    On a fetch error, or when skip_reason says IEM mustn't be asked, the cached run
+    (if any) is returned with the error noted.
     """
     path = cache_dir / f"latest_{icao}.json"
     cached = json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
     if cached and now - datetime.fromisoformat(cached["fetched_at_utc"].replace("Z", "+00:00")) < refresh:
         return {**cached, "status": "cached"}
     try:
-        text = iem.mos_csv(NBM_MODEL, now - timedelta(hours=30), now, retries=2, station=icao)
+        if skip_reason:
+            raise RuntimeError(skip_reason)
+        text = iem.mos_csv(NBM_MODEL, now - timedelta(hours=30), now, retries=IEM_RETRIES, station=icao,
+                           timeout=IEM_TIMEOUT, delay=IEM_RETRY_DELAY)
         rows = parse_mos_csv(text)
         if not rows:
             raise RuntimeError(f"IEM returned no {NBM_MODEL} rows for {icao}")
@@ -146,9 +162,19 @@ def get_forecast(iem: IEMClient, icao: str, cache_dir: Path, now: datetime,
 
 # -------------------------------------------------------------------- run
 
+def write_snapshot(path: Path, snap: dict) -> None:
+    """Write the gzipped snapshot to a temporary name, then swap it in whole."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    with gzip.open(tmp, "wt", encoding="utf-8") as f:
+        json.dump(snap, f)
+    os.replace(tmp, path)
+
+
 def run(out_dir: Path, kalshi: KalshiClient | None = None, iem: IEMClient | None = None,
         series: dict[str, str] | None = None,
-        forecast_every: timedelta = timedelta(minutes=55)) -> dict:
+        forecast_every: timedelta = timedelta(minutes=55),
+        forecast_budget: timedelta = FORECAST_BUDGET) -> dict:
     kalshi = kalshi or KalshiClient()
     iem = iem or IEMClient(min_interval=12.0)
     series = series or SERIES
@@ -169,18 +195,23 @@ def run(out_dir: Path, kalshi: KalshiClient | None = None, iem: IEMClient | None
             snap["errors"].append(f"{s}: {e}")
             icaos.append(expected)
 
+    # Save the Kalshi part now, so a slow IEM can't cost the order books.
+    path = out_dir / started.strftime("%Y-%m-%d") / (started.strftime("%Y%m%dT%H%M%SZ") + ".json.gz")
+    snap["run_finished_utc"] = iso(utcnow())
+    write_snapshot(path, snap)
+
     for icao in dict.fromkeys(icaos):
-        fc = get_forecast(iem, icao, out_dir / "nbm", utcnow(), forecast_every)
+        now = utcnow()
+        skip = (f"not fetched: run past its {forecast_budget.total_seconds() / 60:g}-minute IEM budget"
+                if now - started >= forecast_budget else None)
+        fc = get_forecast(iem, icao, out_dir / "nbm", now, forecast_every, skip_reason=skip)
         snap["forecasts"][icao] = fc
         if "error" in fc:
             snap["errors"].append(f"NBM {icao}: {fc['error']}")
 
     finished = utcnow()
     snap["run_finished_utc"] = iso(finished)
-    path = out_dir / started.strftime("%Y-%m-%d") / (started.strftime("%Y%m%dT%H%M%SZ") + ".json.gz")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    with gzip.open(path, "wt", encoding="utf-8") as f:
-        json.dump(snap, f)
+    write_snapshot(path, snap)
 
     summary = {
         "run_started_utc": snap["run_started_utc"], "run_finished_utc": snap["run_finished_utc"],

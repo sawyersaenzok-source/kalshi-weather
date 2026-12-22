@@ -103,17 +103,16 @@ class IEMClient:
         self._last = 0.0
 
     def mos_csv(self, model: str, sts: datetime, ets: datetime, retries: int = 6,
-                station: str = STATION) -> str:
+                station: str = STATION, timeout: float | tuple = 180, delay: float = 30.0) -> str:
         params = {"station": station, "model": model, "sts": sts.strftime("%Y-%m-%dT%H:%MZ"),
                   "ets": ets.strftime("%Y-%m-%dT%H:%MZ"), "format": "csv"}
-        delay = 30.0
         for attempt in range(retries + 1):
             wait = self.min_interval - (time.monotonic() - self._last)
             if wait > 0:
                 time.sleep(wait)
             self._last = time.monotonic()
             try:
-                r = self.session.get(IEM_MOS_URL, params=params, timeout=180)
+                r = self.session.get(IEM_MOS_URL, params=params, timeout=timeout)
             except requests.RequestException as e:
                 if attempt == retries:
                     raise

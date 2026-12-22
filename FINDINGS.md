@@ -1761,6 +1761,11 @@ live order-book logger to size, not a strategy.
 1. **Depth:** how many contracts actually rest at the best NO price on
    under-10c brackets? This decides whether the 10-to-25-contract fee
    saving is real. The live order-book logger will answer it.
+   **Gap: no weather snapshots from 2026-12-21 16:30Z to 23:45Z** (28 runs). IEM's server timed out,
+   the forecast fetch ran past the task's 10-minute limit, and each run was stopped before it saved
+   anything. Since 2026-12-22 the order books are saved before IEM is asked, with short timeouts and a
+   4-minute IEM budget. The Zillow recorder also missed 6 runs (16:25Z to 17:25Z) while a bulk candle
+   download of ours held Kalshi's rate limit.
 2. **Forecasts:** NBM/GFS MOS text forecasts lose to the market (section
    5), and add nothing on top of it (section 6). Any forecast edge would
    need inputs the market might be slow to use: hourly NBM, HRRR, or live

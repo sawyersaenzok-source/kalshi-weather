@@ -42,8 +42,9 @@ class FakeIEM:
         self.fail = fail
         self.calls = []
 
-    def mos_csv(self, model, sts, ets, retries=6, station="KNYC"):
+    def mos_csv(self, model, sts, ets, retries=6, station="KNYC", timeout=180, delay=30.0):
         self.calls.append(station)
+        self.kwargs = {"retries": retries, "timeout": timeout, "delay": delay}
         if self.fail:
             raise RuntimeError("HTTP 429")
         return (FIX / "iem_mos_nbs_20260115.csv").read_text(encoding="utf-8")
@@ -130,3 +131,34 @@ def test_missing_orderbook_is_an_error(tmp_path):
     res = ll.run(tmp_path, kalshi=Short(), iem=FakeIEM(), series={"KXHIGHDEN": "KDEN"})
     assert "KXHIGHDEN" not in res["snapshot"]["series"]
     assert "no order book returned" in res["snapshot"]["errors"][0]
+
+
+def test_books_are_on_disk_before_iem_is_asked(tmp_path):
+    seen = {}
+
+    class Peek(FakeIEM):
+        def mos_csv(self, *a, **k):
+            (path,) = tmp_path.glob("*/*.json.gz")
+            snap = read_snapshot(path)
+            seen["books"] = len(snap["series"]["KXHIGHDEN"]["orderbooks"])
+            seen["forecasts"] = snap["forecasts"]
+            return super().mos_csv(*a, **k)
+
+    iem = Peek()
+    res = ll.run(tmp_path, kalshi=FakeKalshi(), iem=iem, series={"KXHIGHDEN": "KDEN"})
+    assert seen == {"books": 3, "forecasts": {}}
+    assert iem.kwargs == {"retries": ll.IEM_RETRIES, "timeout": ll.IEM_TIMEOUT, "delay": ll.IEM_RETRY_DELAY}
+    final = read_snapshot(res["path"])
+    assert final["forecasts"]["KDEN"]["status"] == "fetched"      # rewritten with the forecast
+    assert not list(tmp_path.glob("*/*.tmp"))
+
+
+def test_iem_not_asked_past_the_budget(tmp_path):
+    ll.run(tmp_path, kalshi=FakeKalshi(), iem=FakeIEM(), series={"KXHIGHDEN": "KDEN"})
+    iem = FakeIEM()
+    res = ll.run(tmp_path, kalshi=FakeKalshi(), iem=iem, series={"KXHIGHDEN": "KDEN"},
+                 forecast_every=timedelta(0), forecast_budget=timedelta(0))
+    fc = res["snapshot"]["forecasts"]["KDEN"]
+    assert iem.calls == [] and fc["status"] == "cached_after_error" and "budget" in fc["error"]
+    assert len(res["snapshot"]["series"]["KXHIGHDEN"]["orderbooks"]) == 3
+    assert "budget" in read_runs(tmp_path)[-1]["errors"]
