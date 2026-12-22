@@ -103,3 +103,12 @@ hourly task `KalshiWeatherBackup` (`scripts/install_backup_task.ps1`) copies
 `data/live` one way to `%OneDrive%\kalshi-weather-backup\data\live`. Run
 `scripts/backup_data.ps1 -All` to copy the rest of `data/` after a new
 download.
+
+**Bulk downloads must never cost a scheduled logger a run.** Kalshi's rate limit is shared, and
+a download running flat out has made the loggers miss runs. Pace every bulk download (one
+request at a time, at least 0.4 s apart) and pause it for the first 75 s after each logger run
+time: :00, :15, :30, :45 (weather) and :10, :25, :40, :55 (Zillow). `maker_check.PoliteClient`
+does both. After a download, check both `runs.csv` files for missed runs. From 2027-01-05 to
+2027-01-18, while the Zillow recorders run, keep downloads light: small, one at a time, nothing
+open-ended. Run none at all from 6 PM ET on January 5 to noon ET on January 6, 2027 (23:00 UTC
+January 5 to 17:00 UTC January 6), the every-minute recording window.
