@@ -1,0 +1,8 @@
+{
+ "locked_at_utc": "2026-12-22T02:04:00+00:00",
+ "rule": "FINDINGS.md section 20, Gate 4: weather makers buying YES above 90c (taker bought NO under 10c), all 24 city series, first 30 settled market dates with a fill from 2027-01-01, PASS if the 99% day-bootstrap lower bound > 0; deadline 2027-12-31",
+ "sha256": {
+  "favourite_gate.py": "1ce5d01d0b07f784f4c09f0f16924b1740b48a79e6926bef8f73a46db061dcfa",
+  "maker_check.py": "df6e618704bf88b122f79dad3c6f4f259633d0d6cdc9f9839cf4a3355bc36cd5"
+ }
+}

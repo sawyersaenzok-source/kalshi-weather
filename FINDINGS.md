@@ -76,7 +76,8 @@ NWS lookup. Numbers were last reproduced on 2026-12-18 (sections
 - **Makers since July (section 20): no family-wide maker rule makes money.** Selling YES or selling
   longshots is about break-even in weather, gas, TSA, the census and mentions, and fee type barely matters
   (one maker-fee series). The one consistent cell: weather makers buying YES above 90c made about 1.5c a
-  contract on 120 of 129 days, on small fills.
+  contract on 120 of 129 days, on small fills. It's now a locked forward test (Gate 4: 30 days from
+  2027-01-01, scored from about February 1).
 - **Unknown: depth.** Hourly candles show only the best bid and ask. Larger
   orders would cut the per-contract fee (see Robustness), but nothing so far
   says how many contracts sit at those prices. The live order-book logger is
@@ -1756,6 +1757,40 @@ joins the back of the queue and is filled less often, and more often when the ta
 (buy YES above 90c as a maker) is the one consistent cell, about 1.5c on small fills; it's a lead for the
 live order-book logger to size, not a strategy.
 
+One detail of the cell, kept as is: "NO under 10c" is computed as `1 - yes_price < 0.10` in floating point,
+which also lets in NO bought at exactly 10c (YES at 90c).
+
+### Gate 4: LOCKED 2026-12-22 (`favourite_gate.py`)
+
+The weather favourite cell, tested forward on public trades exactly as in Check A. Hashes of
+`favourite_gate.py` and `maker_check.py` are in `favourite_gate_lock.json`; `--progress` and `--score`
+refuse to run if either changes, and `--score` runs once.
+
+- **Markets:** every settled market of the 24 city series, market dates from 2027-01-01, no sampling.
+- **Rule:** fills where the taker bought NO under 10c, before close, not block trades. The maker's P&L is
+  settled YES − yes_price − maker fee (by each series' fee type at the time). Contract-weighted, intervals
+  resample whole days.
+- **Sample:** the first 30 market dates with such a fill, once all their markets have settled.
+- **Verdict:** PASS if the **99%** interval's lower end is above zero. Fewer than 30 days by 2027-12-31:
+  NOT ENOUGH DATA.
+- **Why 30 days and 99%:** each day is many small wins and the occasional large loss, so a 95% bootstrap
+  interval over a short run often misses the losses and passes a zero edge. Simulated days of 24 cities,
+  each drawn from the Check A sample (city results on the same day are uncorrelated, 0.006 over 74 days):
+
+  | Days | Rule | True +1.34c passes | True +0.67c | True 0c (false pass) |
+  |---|---|---|---|---|
+  | 8 | 95% | 70% | 44% | 32% |
+  | 15 | 99% | 71% | 34% | 17% |
+  | **30** | **99%** | **96%** | **52%** | **3.8%** |
+  | 50 | 99% | 100% | 71% | 3.0% |
+
+  70% power alone would take 8 days, but then a zero edge passes a third of the time. 30 days is the fewest
+  with 70%+ power and under 5% false passes. If the true edge is half the Check A estimate (likely, since
+  it was picked from about 115 cells), the test passes only about half the time.
+- **When:** every city trades daily, so the 30th day should be 2027-01-30 and the test can be scored from
+  about **2027-02-01** (the markets settle the morning after; a scoring run pulls about 4,300 markets' trades
+  and takes about an hour).
+
 ## Open questions
 
 1. **Depth:** how many contracts actually rest at the best NO price on
@@ -1792,8 +1827,9 @@ live order-book logger to size, not a strategy.
     2027-12-31), how many contracts can be filled, and is there a usable transcript source?
 12. **New series (section 19):** shelved. Measured against established series over the same dates, new series
     show no extra mispricing in saved data, and a forward test would need about 700 of them.
-13. **Weather favourites (section 20):** can a maker resting YES bids above 90c on near-certain brackets
-    get filled often enough, and at what queue position? The live order-book logger can size this.
+13. **Weather favourites (section 20):** does the cell hold in Gate 4 (30 days from 2027-01-01, score from
+    about 2027-02-01)? Can a maker resting YES bids above 90c get filled often enough, and at what queue
+    position? The live order-book logger can size this.
 
 ## Reproducing
 
@@ -1855,6 +1891,7 @@ python -m kalshi_weather.young_series                 # first 90 days of each se
 python -m kalshi_weather.novelty_size                 # new minus established series, sizing (about 30 seconds)
 python -m kalshi_weather.maker_check --download       # Check A across families: trades (about 75 minutes, polite)
 python -m kalshi_weather.maker_check                  # report (frozen settings, about 30 seconds)
+python -m kalshi_weather.favourite_gate --verify      # Gate 4, locked: --progress any time, --score from about 2027-02-01
 
 # Scouting (the scan takes about 1.5 hours and resumes if stopped; delete
 # data/series_scan and data/scout to start a new window)
