@@ -1,0 +1,80 @@
+{
+ "candlesticks": [
+  {
+   "end_period_ts": 1792170000,
+   "open_interest": "200.00",
+   "price": {
+    "open": "0.3000",
+    "high": "0.3200",
+    "low": "0.2800",
+    "close": "0.3100",
+    "mean": "0.3000",
+    "previous": "0.2500"
+   },
+   "volume": "10.00",
+   "yes_ask": {
+    "open": "0.3200",
+    "high": "0.3400",
+    "low": "0.3000",
+    "close": "0.3300"
+   },
+   "yes_bid": {
+    "open": "0.2800",
+    "high": "0.3000",
+    "low": "0.2600",
+    "close": "0.2900"
+   }
+  },
+  {
+   "end_period_ts": 1792173600,
+   "open_interest": "250.00",
+   "price": {
+    "open": "0.3500",
+    "high": "0.3700",
+    "low": "0.3300",
+    "close": "0.3600",
+    "mean": "0.3500",
+    "previous": "0.3000"
+   },
+   "volume": "20.00",
+   "yes_ask": {
+    "open": "0.3700",
+    "high": "0.3900",
+    "low": "0.3500",
+    "close": "0.3800"
+   },
+   "yes_bid": {
+    "open": "0.3300",
+    "high": "0.3500",
+    "low": "0.3100",
+    "close": "0.3400"
+   }
+  },
+  {
+   "end_period_ts": 1792177200,
+   "open_interest": "300.00",
+   "price": {
+    "open": "0.4000",
+    "high": "0.4200",
+    "low": "0.3800",
+    "close": "0.4100",
+    "mean": "0.4000",
+    "previous": "0.3500"
+   },
+   "volume": "30.00",
+   "yes_ask": {
+    "open": "0.4200",
+    "high": "0.4400",
+    "low": "0.4000",
+    "close": "0.4300"
+   },
+   "yes_bid": {
+    "open": "0.3800",
+    "high": "0.4000",
+    "low": "0.3600",
+    "close": "0.3900"
+   }
+  }
+ ],
+ "ticker": "KXHIGHNY-26OCT16-T60"
+}

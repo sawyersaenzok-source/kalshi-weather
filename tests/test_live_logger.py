@@ -1,4 +1,4 @@
-"""Offline tests for kalshi_weather.live_logger, using recorded API responses."""
+"""Offline tests for kalshi_weather.live_logger, using invented responses in the API's format."""
 
 import csv
 import gzip
@@ -82,7 +82,7 @@ def test_snapshot_has_full_books_markets_and_forecast(tmp_path):
         assert book["orderbook_fp"] == raw[t]          # every level kept, unchanged
         assert book["fetched_at_utc"].endswith("Z")
     assert all(s["icao"] == "KDEN" for s in den["stations"].values())
-    assert den["stations"]["KXHIGHDEN-26DEC19-T64"]["settlement_source"] == "The Weather Company"
+    assert den["stations"]["KXHIGHDEN-26DEC19-T51"]["settlement_source"] == "The Weather Company"
 
     fc = snap["forecasts"]["KDEN"]
     assert fc["status"] == "fetched" and iem.calls == ["KDEN"]

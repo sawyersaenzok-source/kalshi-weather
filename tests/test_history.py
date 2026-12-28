@@ -1,4 +1,4 @@
-"""Offline tests for kalshi_weather.history, using recorded API responses."""
+"""Offline tests for kalshi_weather.history, using invented responses in the API's format."""
 
 import csv
 import json
