@@ -707,7 +707,7 @@ contract terms name them as a source. We have no evidence of when they changed.
 **Price recording:** `zillow_logger.py` has saved quotes and full order books for every
 open Zillow-settled market (702 on the first run) every 15 minutes since 2026-12-19. It runs as the
 task `KalshiWeatherZillowLogger` and writes to `data/live/zillow`, which the hourly backup covers.
-It records only while the laptop is awake and logged in, so check `runs.csv` for gaps.
+It records only while the recording computer is awake and logged in, so `runs.csv` shows any gaps.
 The window that matters is **January 6 to 17**.
 
 **January 2027 release:** two scheduled tasks (`scripts/install_zillow_burst_task.ps1`), both
@@ -724,7 +724,7 @@ rehearsed 2026-12-20:
   Output: `data/live/zillow_sources/2027-01`.
 
 **Not covered:** zillow.com's home-value pages, the Zillow Research data page and its blog all refuse
-automated requests (HTTP 403), and Google News forbids them. Check those by hand.
+automated requests (HTTP 403), and Google News forbids them. Those can only be checked by hand.
 
 **Timing to keep in mind:** in December the press release (Dec 7) came *before* the big price move
 (Dec 12). The move fell between the release and the data files (Dec 15 to 16), so it probably
@@ -906,13 +906,13 @@ Checked 2026-12-20 from each source's own docs and terms. Nothing was scraped or
 |---|---|---|---|---|
 | Ornn (the settlement index) | daily index, 6 GPUs, free API with no key | 3 months free; full history and hourly paid ($750–1,250/month) | Forbids automated or scheduled access, storing, and AI use (§3(6), §6A) | Only with a paid plan, and its Paid Data Use addendum (not read) would need checking |
 | Silicon Data (SDH100RT) | daily H100 rental index | 30 days free; full history $998/month | No storing in a database without consent | Paid only |
-| GetDeploying | listed prices, about 105 providers; weekly medians by GPU | Free weekly CSV (CC BY 4.0, trailing year). Paid API ($499/month): weekly since mid-2024, daily since July 2026 | No scraping; the CC licence "does not permit automated access" | One manual CSV download, if you agree. These are list prices, not deals |
+| GetDeploying | listed prices, about 105 providers; weekly medians by GPU | Free weekly CSV (CC BY 4.0, trailing year). Paid API ($499/month): weekly since mid-2024, daily since July 2026 | No scraping; the CC licence "does not permit automated access" | One manual CSV download. These are list prices, not deals |
 | Vast.ai | per-offer marketplace prices (on-demand and bid) via API, free key | none | Bans automated retrieval and building "any index, benchmark … market-data product" | No, without written permission |
 | RunPod | list prices in the console | none | Bans "automated or non-human means" | No |
 | Shadeform | aggregator API with on-demand and spot prices | none | Bans scripts and building databases | No, without permission |
-| Lambda | public list price page | none | Rate-limited crawling may be allowed (from a summary, not verified word for word) | Maybe a slow manual check; read the terms word for word first |
-| SF Compute | order book API (public preview) | unknown | No copying of market data; no monitoring "for any benchmarking or competitive purpose" | Ask them |
-| Akash Network | open JSON of GPU prices from providers (min / median / weighted average) | on-chain lease history exists in principle | Console terms **not yet read** | Most promising free source; read the terms first |
+| Lambda | public list price page | none | Rate-limited crawling may be allowed (from a summary, not verified word for word) | Maybe a slow manual check, after a full read of the terms |
+| SF Compute | order book API (public preview) | unknown | No copying of market data; no monitoring "for any benchmarking or competitive purpose" | Only with permission |
+| Akash Network | open JSON of GPU prices from providers (min / median / weighted average) | on-chain lease history exists in principle | Console terms **not yet read** | Most promising free source, but use is undetermined (see the follow-up) |
 | Kalshi | full order books once the markets return | candles kept | Read-only market data, as for weather | Yes |
 
 - **No free source both has history and allows collecting it.** The two that measure what
@@ -923,9 +923,9 @@ Checked 2026-12-20 from each source's own docs and terms. Nothing was scraped or
 
 ### Plan, with gates (nothing built)
 
-0. **Decisions for you:** (a) whether to ask Ornn (data@ornn.com) about a research licence,
-   or pay for history; (b) whether we may read Akash's terms and, if they allow it, use its
-   on-chain lease data; (c) whether to download GetDeploying's weekly CSV once, by hand.
+0. **Open choices:** (a) seek a research licence from Ornn, or pay for history; (b) use Akash's
+   on-chain lease data, if its terms allow it; (c) download GetDeploying's weekly CSV once, by
+   hand.
 1. **Relaunch watch (Kalshi only):** a daily read-only check of the 49 series for new open
    markets, logged to `data/gpu/watch.csv`. No third-party source.
 2. **When markets return:** record order books every 15 minutes, as `zillow_logger.py`
@@ -948,16 +948,15 @@ Checked 2026-12-20 from each source's own docs and terms. Nothing was scraped or
 - **Akash terms:** none found. The console's terms page has no text, `akash.network/terms`
   is a 404, the API docs don't mention the gpu-prices endpoint, and the only legal texts are
   a privacy policy (personal data only) and Apache 2.0 for the console's *source code*,
-  which doesn't clearly cover the data. Its use is **undetermined**. Ask Akash before
-  collecting anything.
-- **GetDeploying weekly CSV** (download by hand):
-  `https://getdeploying.com/dataset/gpu-prices/weekly.csv`. Save it as
+  which doesn't clearly cover the data. Its use is **undetermined**, so nothing is
+  collected without Akash's permission.
+- **GetDeploying weekly CSV** (manual download only):
+  `https://getdeploying.com/dataset/gpu-prices/weekly.csv`. File name:
   `data/gpu/sources/getdeploying_weekly_YYYYMMDD.csv`. CC BY 4.0, trailing 53 weeks.
   Columns: gpu_slug, date, billing_type, reservation_months, min/max/median price,
   provider_median_price, provider_count, offering_count. Weeks before 2026-07-30 hold one
   capture each. Attribution: "GetDeploying, GPU rental price history,
   https://getdeploying.com/gpus, CC BY 4.0".
-- **Ornn:** you're writing to them yourself.
 
 ## 14. Scoping OpenRouter tokens and ERCOT weekly power (metadata only)
 
@@ -994,7 +993,7 @@ docs, and the scouting candles already saved (`data/scout/`). No source data was
   | 3 h and 1 h (week over) | 0 | 0 |
 
   Once the answer is public, the book is empty.
-- **First check, if you get a key:** do the API's daily totals add up to Kalshi's settled
+- **First check, once there is a key:** do the API's daily totals add up to Kalshi's settled
   values (250.02T, 833T)?
 
 ### ERCOT weekly power (KXERCOTHOUW, KXERCOTNORTHW, KXERCOTWESTW)
@@ -1045,7 +1044,7 @@ docs, and the scouting candles already saved (`data/scout/`). No source data was
   call): PASS only if, for every settled event, the API total falls on the same side of
   every strike as Kalshi's value, and the median absolute difference on full-precision
   values is at most 1% (values rounded to whole trillions must agree within 0.5T).
-- **OpenRouter is parked (2026-12-20).** We have no key and won't spend money on one, so
+- **OpenRouter is parked (2026-12-20).** The project has no key and no budget for one, so
   neither `--probe` nor `--gate1` has been run. To revisit: create a key (and buy the
   $5 credit if the probe shows it's needed), run `--probe`, then `--gate1`. The gate's rules
   are already fixed and wait in `openrouter_check.py`.
@@ -1180,7 +1179,7 @@ Market Brier: 0.169 at D-1, 0.156 at H-1.
 |---|---|---|---|
 | **Alpha Vantage** `EARNINGS_CALL_TRANSCRIPT` | Free key; any quarter since 2010Q1; **25 requests a day** | Licence is "personal, non-commercial use". It counts as commercial only *beyond* "investment analysis, research, testing, monitoring, and any other activities that are private and individual in nature" (ToS §2(a)(i)). It's an API, so scripted calls are expected. No storage ban found | **Best free option.** Needs a free key (email sign-up). At 25 a day, 4 past quarters for ~110 January companies takes about 18 days |
 | SEC EDGAR | Free, public domain ("may be copied or further distributed") | 10 requests/second, declared User-Agent | Allowed, but only where a company filed its remarks or transcript as an 8-K exhibit, which is patchy. Good for prepared remarks, rarely Q&A |
-| Hugging Face sets (kurry/sp500_earnings_transcripts: 33k calls 2005–2025, MIT "for research and educational use only"; glopardo: no licence shown) | Free | Provenance not stated (Capital IQ IDs hint at a licensed vendor) | Ask the owners first; rights unclear |
+| Hugging Face sets (kurry/sp500_earnings_transcripts: 33k calls 2005–2025, MIT "for research and educational use only"; glopardo: no licence shown) | Free | Provenance not stated (Capital IQ IDs hint at a licensed vendor) | Rights unclear; not used without the owners' permission |
 | API Ninjas | Transcripts are Premium only | Storing allowed only on Business plan ($99/month) and up | Paid |
 | EarningsCall.biz | Apple and Microsoft only, free | Paid plans from $60/month | Paid |
 | Motley Fool, Seeking Alpha | Readable pages | Both forbid scripts and storing (Fool §7–8, SA §6) | Not usable |
@@ -1194,7 +1193,7 @@ base rates will be slightly off, especially for alternatives, counts and compoun
 
 *Superseded for Gate 2: section 17 has the locked rules.*
 
-1. **Gate 1, for you to decide:** whether to sign up for a free Alpha Vantage key. If yes:
+1. **Gate 1, needs a free Alpha Vantage key:**
    first a check with no trading content. For 20 settled Kalshi calls, does the transcript's
    word count (counted under Kalshi's rules above) agree with Kalshi's result? Pass if 95% or
    more of markets agree. Only then collect the earlier quarters for companies with January
@@ -1383,7 +1382,7 @@ the late half's 1.1c, about 1 time in 7. A fail means "not shown", not "no edge"
 ## 18. Did edges fade with market age or with the calendar? (`edge_age.py`)
 
 Run 2026-12-21 on saved data only (24 weather cities, AAA gas, the scouting census sample,
-earnings mentions, TSA). The settings were committed before the first result (`a0a81a6`), with
+earnings mentions, TSA). The settings were committed before the first result (`0ef7e24`), with
 only cell counts seen. GPU markets are left out.
 
 **Question:** did edges vanish a few months after a series or company first listed (*novelty*),
@@ -1806,7 +1805,7 @@ refuse to run if either changes, and `--score` runs once.
    need inputs the market might be slow to use: hourly NBM, HRRR, or live
    observations on the day, especially for highs set near midnight.
    Untested.
-3. **Fee status:** which fee rounding applies to this account?
+3. **Fee status:** which fee rounding applies to an ordinary account?
 4. **Gas leads:** do they survive the locked forward test (section 9)?
 5. **Gas information:** what tells the daily market AAA's next value during
    the day before? A model would need that, or something equally fresh, to
